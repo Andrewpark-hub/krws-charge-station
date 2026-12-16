@@ -27,6 +27,11 @@ const tables = [
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (order_id, kind)
   )`,
+  // 도우미에게 질문한 기록. 한 사람이 하루에 물을 수 있는 횟수를 세는 데 쓴다.
+  `CREATE TABLE IF NOT EXISTS krws_questions (
+    kakao_id text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
 ];
 
 export function openOrders(db) {
@@ -59,5 +64,11 @@ export function openOrders(db) {
       Boolean(await one('INSERT INTO krws_sent (order_id, kind) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING order_id', [orderId, kind])),
     // 트랜잭션을 못 보냈을 때 다시 시도할 수 있게 표시를 지운다.
     release: (orderId, kind) => db.query('DELETE FROM krws_sent WHERE order_id = $1 AND kind = $2', [orderId, kind]),
+    // 질문 하나를 적고, 최근 24시간 동안 이 사람이 한 질문 수를 돌려준다.
+    async countQuestion(kakaoId) {
+      await db.query('INSERT INTO krws_questions (kakao_id) VALUES ($1)', [kakaoId]);
+      const row = await one("SELECT count(*)::int AS n FROM krws_questions WHERE kakao_id = $1 AND created_at > now() - interval '1 day'", [kakaoId]);
+      return row.n;
+    },
   };
 }

@@ -46,6 +46,23 @@
         <ul class="history" id="history"><li class="sub">불러오는 중</li></ul>
         <button class="small" id="more" hidden>내역 더 보기</button>
       </section>
+
+      <section id="advisor" hidden>
+        <h2>KRWS 도우미에게 묻기</h2>
+        <p class="sub">스테이블코인의 원리, 이 충전소의 상태, 어떤 용도에 써도 될지 물어보세요. Claude가 답하며, 투자 조언이 아니라 학습용 설명입니다.</p>
+        <div class="examples" id="examples">
+          <button type="button" class="small">스테이블코인은 어떻게 1원 가치를 지켜?</button>
+          <button type="button" class="small">지금 충전하면 발행될까?</button>
+          <button type="button" class="small">해외 송금에 써도 괜찮을까?</button>
+        </div>
+        <ul class="chat" id="chat" aria-live="polite"></ul>
+        <form class="ask" id="ask-form">
+          <label class="visually-hidden" for="question">질문</label>
+          <textarea id="question" rows="2" maxlength="500" placeholder="예: 준비금이 부족하면 어떻게 돼?"></textarea>
+          <button id="ask-button">묻기</button>
+        </form>
+        <p class="note error" role="status" id="ask-note"></p>
+      </section>
     </div>
 
     <section class="demo" id="demo" hidden>

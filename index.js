@@ -5,5 +5,11 @@ import express from 'express';
 import { createApp } from './lib/app.js';
 
 const app = express();
-app.use(createApp(process.env));
+try {
+  app.use(createApp(process.env));
+} catch (error) {
+  // 환경 변수가 빠졌으면 흰 오류 화면 대신 무엇이 빠졌는지 글로 보여 준다.
+  console.error(error.message);
+  app.use((_req, res) => res.status(503).json({ message: '서버 설정을 확인하세요. ' + error.message }));
+}
 export default app;

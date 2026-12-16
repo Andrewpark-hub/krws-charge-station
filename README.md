@@ -111,6 +111,8 @@ Vercel 무료(Hobby) 요금제와 Neon 무료 요금제 기준입니다. 순서�
 | `KRWS_ADDRESS` | `npm run setup` 이 `.env` 에 적은 컨트랙트 주소 |
 | `SESSION_SECRET` | `npm run setup` 이 `.env` 에 만든 값 |
 | `DATABASE_URL` | Neon 을 연결하면 자동으로 들어간다. 직접 넣지 않는다 |
+| `ANTHROPIC_API_KEY` | Claude Console(https://platform.claude.com)의 API Keys 에서 만든 키. 없으면 도우미만 꺼진다 |
+| `ADVISOR_DAILY_LIMIT` | 넣어도 되고 안 넣어도 된다. 한 사람이 하루에 도우미에게 물을 수 있는 횟수, 기본 20 |
 | `DEMO_KEY` | 넣어도 되고 안 넣어도 된다. 직접 정한 글자. 넣으면 주소 뒤에 `?demo=그글자` 를 붙인 사람만 시연용 스위치를 쓸 수 있다 |
 
 `PORT` 는 Vercel 에 넣지 않습니다.
@@ -159,6 +161,16 @@ DB 는 Neon 을 골랐습니다. Vercel Marketplace 에서 프로젝트에 바�
 `KAKAO_REDIRECT_URI` 에는 지금 접속하는 쪽의 주소를 넣습니다. 내 컴퓨터에서는 `http://localhost:3000/api/auth/kakao`, Vercel 에서는 `https://내주소.vercel.app/api/auth/kakao` 입니다. 내 컴퓨터에서 카카오 로그인을 쓸 때는 브라우저 주소도 `http://localhost:3000` 으로 엽니다.
 
 로그인하면 카카오 닉네임이 위에 보이고, 주문에 카카오 회원번호가 같이 저장됩니다. 충전 내역은 내 주문만 보입니다.
+
+## KRWS 도우미
+
+충전 화면 아래의 "KRWS 도우미에게 묻기"에서 스테이블코인의 원리, 이 충전소의 지금 상태, 어떤 용도에 써도 될지를 물을 수 있습니다. `advisor.js` 가 Claude API(모델 `claude-opus-5-5`)를 부릅니다.
+
+- 질문할 때마다 서버가 체인에서 잔액, 총 발행량, 준비금, KYC, 오늘 발행량을 읽어 같이 보냅니다. 그래서 "지금 충전하면 발행될까?" 같은 질문에 실제 상태로 답합니다.
+- 투자 권유는 하지 않고, 법과 제도처럼 최신 사실이 필요한 질문은 확실하지 않다고 답하게 했습니다.
+- 공개 주소라서 API 사용료가 너무 나가지 않게 한 사람이 하루에 물을 수 있는 횟수를 정했습니다(`ADVISOR_DAILY_LIMIT`, 기본 20). 모의 로그인 사용자는 모두 같은 사람으로 셉니다.
+- 답을 거절하면 같은 질문을 Anthropic 이 고른 다른 모델로 한 번 더 돌립니다(server-side fallback).
+- 키는 `.env` 와 Vercel 환경 변수의 `ANTHROPIC_API_KEY` 에만 넣습니다. 채팅이나 코드에 붙여 넣지 않습니다.
 
 ## 예외 상황 시연 방법
 

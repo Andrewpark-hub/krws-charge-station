@@ -32,10 +32,10 @@ async function startChain(t) {
 }
 
 // 서버를 띄우고, 쿠키를 기억하는 요청 함수를 돌려준다.
-export async function startApp(t, { env: extra = {}, fetchImpl } = {}) {
+export async function startApp(t, { env: extra = {}, fetchImpl, advisor } = {}) {
   const env = { ...await startChain(t), ...extra };
   const db = new PGlite();
-  const app = createApp(env, { db, fetchImpl: fetchImpl ?? (() => { throw new Error('테스트에서는 바깥 서버를 부르지 않는다'); }) });
+  const app = createApp(env, { db, advisor, fetchImpl: fetchImpl ?? (() => { throw new Error('테스트에서는 바깥 서버를 부르지 않는다'); }) });
   const listener = app.listen(0, '127.0.0.1');
   await once(listener, 'listening');
   t.after(() => { listener.close(); listener.closeAllConnections(); });
