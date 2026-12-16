@@ -270,6 +270,9 @@ dl.summary dd.wide { margin-top: calc(-1 * var(--space-xs)); font-family: var(--
   .menu:not(.keep) { display: none; }
   .topbar-inner { gap: var(--space-sm); }
   .who { display: none; }
+  /* 결제위젯이 좁은 칸에서 찌그러지지 않게 휴대폰에서는 카드 안쪽 여백을 줄인다 */
+  .card { padding: var(--space-md); }
+  .panel { margin-inline: calc(-1 * var(--space-xs)); }
   .total strong { font-size: var(--text-3xl); }
 }
 
