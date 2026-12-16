@@ -262,6 +262,8 @@ npm test
 
 `screenshots/` 폴더에 로컬 anvil 과 모의 결제로 찍은 화면이 있습니다. 로그인, 충전 화면, 진행 중, 충전 완료, 중복 요청, 금액 조작, 발행 실패 세 가지, 환불 거절, 환불 완료, 넓은 화면 순서입니다.
 
+`screenshots/live/` 에는 Vercel 주소(https://krws-charge-station.vercel.app)에서 찍은 화면이 있습니다. 참고 시세 칸은 `prices-1280.png`(PC 크기)와 `prices-390.png`(휴대폰 크기)에 있고, 2026-12-16 에 실시간으로 연결된 상태에서 찍었습니다. `screenshots/` 바로 아래의 로컬 화면은 참고 시세 칸을 넣기 전에 찍은 것입니다.
+
 ## 화면 점검에 쓴 도구
 
 - Hallmark (https://github.com/Nutlope/hallmark, MIT). `.claude/skills/hallmark` 에 설치했습니다. `public/style.css` 첫 줄의 주석은 이 도구가 요구하는 표시입니다.
