@@ -27,6 +27,8 @@ function wire(name, path, done) {
     }
     // 동의 칸은 체크했는지만 모아서 보낸다
     if (name === 'signup') body.agree = Object.fromEntries(['age', 'terms', 'privacy', 'overseas'].map(key => [key, form.elements[key].checked]));
+    // 아이디 칸에 붙여 둔 서버 알림은 다시 보낼 때 지운다
+    form.elements.loginId.setCustomValidity('');
     const button = form.querySelector('button');
     const label = button.textContent;
     button.disabled = true;
@@ -35,7 +37,11 @@ function wire(name, path, done) {
     const { status, data } = await post(path, body);
     button.disabled = false;
     button.textContent = label;
-    if (status === 0 || status >= 400) note.textContent = data.message || '다시 시도해 주세요.';
+    if (status === 409) {
+      // 이미 쓰는 아이디면 아이디 칸에 바로 알린다
+      form.elements.loginId.setCustomValidity(data.message);
+      form.reportValidity();
+    } else if (status === 0 || status >= 400) note.textContent = data.message || '다시 시도해 주세요.';
     else done(data);
   };
 }
@@ -66,7 +72,9 @@ export function setupGate(me) {
   for (const tab of document.querySelectorAll('[data-gate]')) tab.onclick = () => setTab(tab.dataset.gate);
   arrowTabs($('.gate-card .tabs'));
   // 비밀번호 확인 칸을 고쳐 쓰면 앞에서 띄운 알림을 지운다
-  for (const again of document.querySelectorAll('.gate-card [name=again]')) again.oninput = () => again.setCustomValidity('');
+  for (const field of document.querySelectorAll('.gate-card [name=again], .gate-card [name=loginId]')) field.oninput = () => field.setCustomValidity('');
+  // 탈퇴하고 돌아온 사람에게는 지웠다고 알려 준다
+  if (new URLSearchParams(location.search).has('left')) $('#gate-note').textContent = '탈퇴했습니다. 회원 정보를 지웠습니다.';
   wire('signin', '/api/auth/signin', () => location.assign('/'));
   wire('signup', '/api/auth/signup', showRecovery);
   wire('reset', '/api/auth/reset', showRecovery);

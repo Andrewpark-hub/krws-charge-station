@@ -52,6 +52,10 @@ async function init() {
     event.preventDefault();
     const { status, data } = await post('/api/account/leave', { password: $('#leave-password').value });
     if (status !== 200) return say($('#leave-note'), data.message || '다시 시도해 주세요.', true);
+    location.assign('/index.html?left=1'); // 로그인 입구가 지웠다고 알려 준다
+  };
+  $('#logout').onclick = async () => {
+    await post('/api/auth/logout', {});
     location.assign('/');
   };
 }

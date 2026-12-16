@@ -2,7 +2,7 @@
 import { get, post, follow, sleep, num, short, shortHash, txLink, say, arrowTabs } from './api.js';
 import { setupAdvisor } from './ask.js';
 import { setupPrices } from './ticker.js';
-import { setupChart, tick } from './chart.js';
+import { setupChart, tick, setTotalSupply } from './chart.js';
 import { setupFeed } from './feed.js';
 import { setupGate } from './gate.js';
 
@@ -46,7 +46,7 @@ async function init() {
     ? el('a', { href: 'https://sepolia.etherscan.io/address/' + config.user, target: '_blank', rel: 'noreferrer' }, el('code', { textContent: shortHash(config.user) }))
     : el('code', { textContent: shortHash(config.user) });
   $('#wallet').replaceChildren('시연용 지갑 ', address);
-  $('#network').textContent = $('#info-network').textContent = local ? '로컬 연습 체인 (anvil)' : 'Sepolia 테스트넷';
+  $('#info-network').textContent = local ? '로컬 연습 체인 (anvil)' : 'Sepolia 테스트넷';
   // 입금 정보. 금액은 서버가 정한 세 가지 가운데 가장 작은 것과 큰 것이다.
   $('#info-min').textContent = num(Math.min(...config.amounts)) + '원';
   $('#info-max').textContent = num(Math.max(...config.amounts)) + '원';
@@ -55,6 +55,8 @@ async function init() {
   // 탭. 충전, 환불, 내역 중 하나만 보인다. 위 메뉴의 충전, 내역 링크도 같은 탭을 연다.
   for (const tab of document.querySelectorAll('[data-tab]')) tab.onclick = () => setTab(tab.dataset.tab);
   arrowTabs($('.panel .tabs'));
+  // 충전하고 결과 화면에서 돌아와도 보던 탭이 그대로 열리게 한다
+  setTab(sessionStorage.getItem('tab') || 'charge');
 
   // 충전 금액 버튼
   let widgets;
@@ -132,7 +134,10 @@ async function init() {
     $('#demo-body').hidden = !open;
     $('#demo-toggle').setAttribute('aria-expanded', open);
     $('#demo-toggle').textContent = open ? '접기' : '펼치기';
+    sessionStorage.setItem('demo', open ? 'open' : '');
   };
+  // 펼쳐 둔 채로 충전하고 돌아오면 다시 펼쳐 둔다
+  if (sessionStorage.getItem('demo') && !$('#demo').hidden) $('#demo-toggle').click();
   $('#more').onclick = () => { showAll = !showAll; drawOrders(); };
   // 다른 사람이 같은 지갑으로 충전했을 수 있으니 화면으로 돌아올 때 잔액을 다시 읽는다.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadStatus(); });
@@ -175,7 +180,7 @@ async function loadStatus(fresh = true) {
     void $('#balance').offsetWidth;
     $('#balance').classList.add('changed');
   }
-  $('#won').textContent = `원화로 ${num(status.balance)}원어치입니다.`;
+  setTotalSupply(status.totalSupply);
   // KYC 가 해제돼 있으면 소각이 거절된다. 환불 탭에서 눌러 보기 전에 미리 알린다.
   say($('#refund-note'), status.kyc ? '' : 'KYC가 해제돼 있어서 지금은 환불할 수 없습니다. 소각이 거절됩니다.', true);
   const reserveLow = status.totalSupply + amount > status.reserve;
@@ -234,16 +239,18 @@ async function loadOrders() {
   drawOrders();
 }
 
-// 탭을 바꾼다
+// 탭을 바꾼다. 위 메뉴의 같은 이름 링크에도 지금 보는 탭이라고 표시하고, 고른 탭을 이 브라우저 탭에 기억해 둔다.
 function setTab(name) {
-  for (const tab of document.querySelectorAll('[role=tab]')) tab.setAttribute('aria-selected', tab.dataset.tab === name);
+  for (const tab of document.querySelectorAll('.panel [role=tab]')) tab.setAttribute('aria-selected', tab.dataset.tab === name);
   for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== 'view-' + name;
+  for (const link of document.querySelectorAll('.menu [data-tab]')) link.toggleAttribute('aria-current', link.dataset.tab === name);
+  sessionStorage.setItem('tab', name);
 }
 
 // 주문 한 줄. withRefund 가 참이면 환불 버튼과 환불 단계를 같이 보여 준다.
 function orderItem(order, withRefund) {
   const id = order.order_id;
-  const when = new Date(order.created_at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const when = new Date(order.created_at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
   const item = el('li', {},
     el('div', { className: 'row' },
       el('b', { textContent: num(order.amount) + '원' }),
@@ -265,6 +272,8 @@ function orderItem(order, withRefund) {
           if (order.status !== 'issued') return refund(id);
           confirming = id;
           drawOrders();
+          // 목록을 다시 그리면 누른 버튼이 사라진다. 키보드로 쓰는 사람이 길을 잃지 않게 취소 버튼으로 포커스를 옮긴다.
+          $('#refund-list .confirm').parentElement.querySelector('.row button').focus();
         };
         row.append(button);
       } else {
@@ -294,9 +303,9 @@ function drawOrders() {
   const shownOrders = showAll ? orders : orders.slice(0, 5);
   $('#history').replaceChildren(...(orders.length ? shownOrders.map(order => orderItem(order, false)) : [empty('아직 충전 내역이 없습니다.')]));
   const refundable = orders.filter(order => refunding.includes(order.status) || messages[order.order_id]);
-  $('#refund-list').replaceChildren(...(refundable.length ? refundable.map(order => orderItem(order, true)) : [empty('환불할 수 있는 충전이 없습니다.')]));
+  $('#refund-list').replaceChildren(...(refundable.length ? refundable.map(order => orderItem(order, true)) : [empty('환불할 수 있는 충전이 없습니다. 내가 충전한 것만 여기에 나옵니다.')]));
   $('#more').hidden = orders.length <= 5;
-  $('#more').textContent = showAll ? '최근 5건만 보기' : `내역 더 보기 (${orders.length}건)`;
+  $('#more').textContent = showAll ? '최근 5건만 보기' : `전체 ${orders.length}건 보기`;
 }
 
 // 환불의 세 단계. 소각이 블록에서 확인된 뒤에만 결제 취소로 넘어간다.

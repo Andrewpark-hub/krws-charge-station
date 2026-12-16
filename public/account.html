@@ -9,6 +9,7 @@
 <title>내 정보, 정언빗나무</title>
 <link rel="icon" type="image/png" href="logo.png">
 <link rel="stylesheet" href="style.css">
+<body>
 
 <header class="topbar">
   <div class="topbar-inner">
@@ -16,6 +17,9 @@
     <nav class="menu keep" aria-label="주 메뉴">
       <a href="/index.html">충전소로</a>
     </nav>
+    <div class="account">
+      <button class="link" id="logout">로그아웃</button>
+    </div>
   </div>
 </header>
 
@@ -45,8 +49,8 @@
       <label for="password-current">지금 비밀번호</label>
       <input id="password-current" name="current" type="password" autocomplete="current-password" maxlength="72" required>
       <label for="password-new">새 비밀번호</label>
-      <input id="password-new" name="password" type="password" autocomplete="new-password" maxlength="72" required aria-describedby="password-hint">
-      <p class="sub" id="password-hint">영문과 숫자를 섞어 10자 이상</p>
+      <input id="password-new" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{10,72}" required aria-describedby="password-hint">
+      <p class="sub" id="password-hint">영문과 숫자를 섞어 10자 이상. 아이디와 같으면 안 됩니다</p>
       <label for="password-again">새 비밀번호 확인</label>
       <input id="password-again" name="again" type="password" autocomplete="new-password" maxlength="72" required>
       <button>비밀번호 바꾸기</button>
@@ -89,4 +93,5 @@
   </div>
 </footer>
 <script type="module" src="/account.js"></script>
+</body>
 </html>

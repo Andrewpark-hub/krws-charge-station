@@ -79,7 +79,7 @@ async function show({ status: http, data }, running, pressed) {
   if (refused) {
     // 금액 조작으로 거절된 경우에만 조작을 끄라고 안내한다
     const tampered = steps.some(step => /주문 금액은/.test(step.text || ''));
-    say($('#note'), tampered ? '결제되지 않았습니다. 충전소로 돌아가서 금액 조작을 끄고 다시 시도하세요.' : '결제되지 않았습니다. 충전소로 돌아가서 다시 시도하세요.');
+    say($('#note'), tampered ? '결제되지 않았습니다. 금액 조작 때문에 거절됐습니다. 충전소로 돌아가면 금액 조작은 꺼져 있습니다.' : '결제되지 않았습니다. 충전소로 돌아가서 다시 시도하세요.');
   }
   // 발행 트랜잭션이 없는 채로 끝난 주문은 왜 없는지 적는다
   if (refused || order?.status === 'rejected') $('#summary-empty').textContent = '결제 승인에서 멈춰서 발행 트랜잭션을 보내지 않았습니다.';
@@ -100,7 +100,13 @@ async function show({ status: http, data }, running, pressed) {
     $('#after').textContent = order.balance_after === null ? '확인 중' : num(order.balance_after) + ' KRWS';
     $('#tx').replaceChildren(txLink(order.issue_tx, config.chainId, false));
     $('#order').textContent = order.order_id;
+    // 환불한 주문이면 소각 트랜잭션도 같이 보여 준다
+    $('#burn-label').hidden = $('#burn').hidden = !order.redeem_tx;
+    if (order.redeem_tx) $('#burn').replaceChildren(txLink(order.redeem_tx, config.chainId, false));
   }
+  // 충전이 끝난 주문은 바로 환불 탭으로 갈 수 있다. 충전 화면이 열 탭을 이 브라우저 탭에 적어 두고 넘어간다.
+  $('#to-refund').hidden = busy || order?.status !== 'issued';
+  $('#to-refund').onclick = () => sessionStorage.setItem('tab', 'refund');
   // 끝난 주문은 같은 요청을 다시 보내 볼 수 있다. 중복 발행이 막히는지 확인하는 버튼이다.
   $('#repeat').hidden = $('#repeat-hint').hidden = busy || refused || !order || working.includes(order.status);
   $('#back').classList.toggle('secondary', busy);
@@ -126,7 +132,9 @@ async function init() {
   // 토스 결제창에서 결제를 마치지 못하면 code 와 message 가 붙어서 돌아온다.
   if (query.has('code') && !query.has('paymentKey')) {
     $('#title').textContent = '결제를 마치지 못했습니다';
-    say($('#note'), `${query.get('message') || ''} (${query.get('code')})`, true);
+    $('#summary-empty').textContent = '결제를 마치지 않아서 발행 트랜잭션을 보내지 않았습니다.';
+    say($('#note'), `${query.get('message') || ''} (${query.get('code')})`);
+    drawChain();
     return;
   }
   paint(0, 'now', '진행 중입니다');

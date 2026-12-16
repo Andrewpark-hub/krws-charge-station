@@ -1,4 +1,4 @@
-// 가운데 차트. 코인을 고르면 빗썸 캔들을, KRWS 를 고르면 이 화면의 충전과 환불 기록으로 만든 발행량 캔들을 그린다.
+// 가운데 차트. 코인을 고르면 빗썸 캔들을, KRWS 를 고르면 이 화면의 충전과 환불 기록으로 만든 발행량 계단 선을 그린다.
 // KRWS 는 언제나 1원이라 가격 차트를 그릴 것이 없어서 발행량이 어떻게 움직였는지를 대신 보여 준다.
 // 차트는 TradingView Lightweight Charts 5.4.0 (Apache-2.0)으로 그린다. 파일은 public/vendor 에 넣어 두었다.
 // 사용법은 공식 문서에서 확인했다 (2026-12-16).
@@ -10,18 +10,18 @@ import { show } from './ticker.js';
 const $ = selector => document.querySelector(selector);
 const Charts = window.LightweightCharts; // 라이브러리 파일을 못 받았으면 undefined 다
 const KST = 9 * 3600; // 차트는 시각을 UTC 로만 그린다. 한국 시각으로 보이게 9시간을 더해서 넘긴다
-const seconds = { 1: 60, 15: 900, 60: 3600, day: 86400 }; // 봉 하나의 길이
 // 색은 style.css 의 :root 에 정해 둔 값을 읽어서 쓴다
 const color = name => getComputedStyle(document.documentElement).getPropertyValue('--color-' + name).trim();
 
 let market = 'KRWS';
 let unit = '15';
 let chart = null;
-let series = null;  // 캔들
+let series = null;  // 캔들 또는 발행량 선
 let volume = null;  // 아래 막대
 let last = null;    // 지금 그려 둔 마지막 봉
 let changes = null; // feed.js 가 넘겨 준 발행과 소각 [{ at, amount, total }]. 아직 못 받았으면 null
 let now = Date.now(); // 서버 시각
+let supply = null;  // 체인에서 읽은 총 발행량. checkout.js 가 넘겨 준다
 
 // 차트를 지우고 그 자리에 안내 문구를 보여 준다
 function clear(text) {
@@ -34,8 +34,8 @@ function clear(text) {
 // 막대 하나. 오른 봉은 빨강, 내린 봉은 파랑
 const bar = candle => ({ time: candle.time, value: candle.volume, color: color(candle.close >= candle.open ? 'vol-up' : 'vol-down') });
 
-// 캔들 차트를 새로 만든다. 고른 코인이나 봉 단위가 바뀔 때마다 지우고 다시 만든다.
-function makeChart(candles) {
+// 빈 차트를 새로 만든다. 고른 코인이나 봉 단위가 바뀔 때마다 지우고 다시 만든다.
+function makeChart() {
   clear('');
   if (!Charts) return clear('차트 라이브러리를 불러오지 못했습니다. 충전과 환불은 그대로 됩니다.');
   $('#chart').hidden = false;
@@ -47,13 +47,19 @@ function makeChart(candles) {
     },
     grid: { vertLines: { color: color('rule') }, horzLines: { color: color('rule') } },
     rightPriceScale: { borderColor: color('rule') },
-    timeScale: { borderColor: color('rule'), timeVisible: unit !== 'day', secondsVisible: false, rightOffset: 2 },
+    timeScale: { borderColor: color('rule'), timeVisible: unit !== 'day' || market === 'KRWS', secondsVisible: false, rightOffset: 2 },
     localization: { locale: 'ko-KR', priceFormatter: price => Math.round(price).toLocaleString('ko-KR') },
     // 차트 위에서 휠을 굴리거나 손가락으로 위아래로 밀면 차트가 아니라 페이지가 움직이게 한다.
     // 차트는 좌우로 끌어서 옮기고, 두 손가락이나 아래 시간 축을 끌어서 넓히고 좁힌다.
     handleScroll: { mouseWheel: false, vertTouchDrag: false },
     handleScale: { mouseWheel: false },
   });
+}
+
+// 코인의 캔들과 거래량을 그린다
+function drawCandles(candles) {
+  makeChart();
+  if (!chart) return;
   series = chart.addSeries(Charts.CandlestickSeries, {
     upColor: color('up'), wickUpColor: color('up'), downColor: color('down'), wickDownColor: color('down'), borderVisible: false,
     priceFormat: { type: 'price', precision: 0, minMove: 1 },
@@ -65,6 +71,39 @@ function makeChart(candles) {
   series.setData(candles);
   volume.setData(candles.map(bar));
   last = candles.at(-1);
+}
+
+// KRWS 의 발행량을 계단 선으로 그린다. 충전이나 환불이 한 번 일어날 때마다 점 하나를 찍는다.
+// 발행은 선이 올라가고 빨간 화살표, 소각은 선이 내려가고 파란 화살표다. 최근 200번까지 그린다.
+function drawSupply() {
+  makeChart();
+  if (!chart) return;
+  const recent = changes.slice(-200);
+  // 차트는 시각이 겹치면 안 된다. 같은 초에 두 번 일어났으면 뒤의 것을 1초씩 민다.
+  let time = 0;
+  const points = recent.map(change => {
+    time = Math.max(time + 1, Math.floor(Date.parse(change.at) / 1000) + KST);
+    return { time, value: change.total, amount: change.amount };
+  });
+  // 선이 어디서 시작해서 지금 어디인지 보이게 맨 앞과 맨 뒤에 점을 하나씩 더한다
+  const first = { time: points[0].time - 60, value: points[0].value - points[0].amount };
+  const end = { time: Math.max(points.at(-1).time + 1, Math.floor(now / 1000) + KST), value: points.at(-1).value };
+  series = chart.addSeries(Charts.LineSeries, {
+    lineType: Charts.LineType.WithSteps, color: color('ink-2'), lineWidth: 2, priceLineVisible: false,
+    priceFormat: { type: 'price', precision: 0, minMove: 1 },
+    // 발행량은 0 아래로 내려가지 않는다. 세로축이 0 에서 시작하게 해서 음수 눈금이 안 나오게 한다.
+    autoscaleInfoProvider: original => {
+      const info = original();
+      if (info) info.priceRange.minValue = 0;
+      return info;
+    },
+  });
+  series.priceScale().applyOptions({ scaleMargins: { top: 0.2, bottom: 0.02 } });
+  series.setData([first, ...points.map(({ time, value }) => ({ time, value })), end]);
+  Charts.createSeriesMarkers(series, points.map(point => point.amount > 0
+    ? { time: point.time, position: 'belowBar', shape: 'arrowUp', color: color('up') }
+    : { time: point.time, position: 'aboveBar', shape: 'arrowDown', color: color('down') }));
+  chart.timeScale().fitContent();
 }
 
 // 이미 그려 둔 차트에 새로 받은 캔들을 반영한다. 마지막 봉을 고치고 새로 생긴 봉을 붙인다.
@@ -84,46 +123,18 @@ async function loadCandles() {
   }
 }
 
-// KRWS 의 발행량 캔들 200개를 만든다. 봉 하나는 그 시간 동안 누적 발행량이 움직인 범위다.
-// open 은 시작할 때의 값, close 는 끝날 때의 값, high 와 low 는 그 사이에 가장 높았던 값과 낮았던 값,
-// volume 은 그 시간에 발행되거나 소각된 수량이다.
-function supplyCandles() {
-  const size = seconds[unit];
-  const end = Math.floor((now / 1000 + KST) / size) * size; // 지금이 들어 있는 봉의 시작
-  const candles = [];
-  let index = 0;
-  let total = 0;
-  for (let time = end - size * 199; time <= end; time += size) {
-    const candle = { time, open: total, high: total, low: total, close: total, volume: 0 };
-    // 이 봉이 끝나기 전에 일어난 발행과 소각을 차례로 반영한다. 봉이 시작하기 전의 것은 시작 값만 바꾼다.
-    for (; index < changes.length && Date.parse(changes[index].at) / 1000 + KST < time + size; index++) {
-      total = changes[index].total;
-      if (Date.parse(changes[index].at) / 1000 + KST < time) {
-        candle.open = candle.high = candle.low = total;
-      } else {
-        candle.high = Math.max(candle.high, total);
-        candle.low = Math.min(candle.low, total);
-        candle.volume += Math.abs(changes[index].amount);
-      }
-    }
-    candle.close = total;
-    candles.push(candle);
-  }
-  return candles;
-}
-
 // 고른 코인과 봉 단위에 맞게 차트를 새로 그린다
 async function draw() {
   const wanted = market + unit;
   if (market === 'KRWS') {
     if (!changes) return clear('충전 기록을 불러오는 중입니다.');
     if (!changes.length) return clear('아직 충전 기록이 없습니다. 충전이 끝나면 여기에 발행량이 그려집니다.');
-    return makeChart(supplyCandles());
+    return drawSupply();
   }
   const candles = await loadCandles();
   if (wanted !== market + unit) return; // 기다리는 사이에 다른 코인이나 봉 단위를 골랐다
   if (!candles) return clear('지금은 차트를 불러올 수 없어요. 충전과 환불은 그대로 됩니다.');
-  makeChart(candles);
+  drawCandles(candles);
 }
 
 // 15초마다 서버에서 코인 캔들을 다시 받는다
@@ -136,28 +147,33 @@ async function refresh() {
 
 // 웹소켓으로 새 가격이 오면 마지막 봉의 종가를 바로 고친다. ticker.js 가 부른다.
 export function tick(code, price) {
-  if (code !== market || !last) return;
+  if (code !== market || !last) return; // KRWS 를 보고 있을 때는 last 가 없다
   last = { ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) };
   series.update(last);
 }
 
-// KRWS 를 골랐을 때 차트 위의 큰 숫자. 가격은 언제나 1원이라 지금까지의 누적 발행량을 적는다.
+// KRWS 를 골랐을 때 차트 위의 큰 숫자. 가격은 언제나 1원이라 체인에서 읽은 총 발행량을 적는다.
+// 아래 체인 상태 칸의 총 발행량과 같은 값이다.
 function showSupplyHead() {
   $('#coin-last').dataset.way = '';
-  $('#coin-last .price').textContent = changes ? (changes.at(-1)?.total ?? 0).toLocaleString('ko-KR') : '-';
-  $('#coin-last .unit').textContent = 'KRWS 누적 발행';
+  $('#coin-last .price').textContent = supply === null ? '-' : supply.toLocaleString('ko-KR');
+  $('#coin-last .unit').textContent = 'KRWS 총 발행량';
   $('#coin-last .rate').textContent = '1원 고정';
 }
 
+// checkout.js 가 체인 상태를 읽을 때마다 총 발행량을 넘겨 준다
+export function setTotalSupply(value) {
+  supply = value;
+  if (market === 'KRWS') showSupplyHead();
+}
+
 // feed.js 가 5초마다 서버에서 받은 발행과 소각 기록을 넘겨 준다. 시간 순서로 온다.
+// 건수가 달라졌을 때만 차트를 다시 그린다.
 export function setSupply(list, serverNow) {
-  const first = !changes;
+  const changed = !changes || changes.length !== list.length;
   changes = list;
   now = serverNow;
-  if (market !== 'KRWS') return;
-  showSupplyHead();
-  if (first || !last) draw(); // 처음 받았거나 아직 그린 것이 없으면 새로 그린다
-  else update(supplyCandles());
+  if (market === 'KRWS' && changed) draw();
 }
 
 // 코인을 고른다. 목록에서 고른 줄을 표시하고, 차트 위의 이름과 가격, 차트를 바꾼다.
@@ -166,9 +182,10 @@ function select(name) {
   for (const coin of document.querySelectorAll('#coins .coin')) coin.setAttribute('aria-pressed', coin.dataset.market === market);
   $('#coin-name').replaceChildren(...$(`#coins [data-market="${market}"] .name`).cloneNode(true).childNodes);
   $('#coin-last').dataset.market = market;
+  $('#units').hidden = market === 'KRWS'; // 발행량 선에는 봉 단위가 없다
   if (market === 'KRWS') {
     showSupplyHead();
-    $('#chart-kind').textContent = '이 화면에서 끝난 충전과 환불 기록으로 그린 발행량 캔들입니다. 봉 하나는 그 시간 동안 누적 발행량이 움직인 범위이고, 아래 막대는 발행되거나 소각된 수량입니다.';
+    $('#chart-kind').textContent = '이 화면에서 끝난 충전과 환불이 한 번 일어날 때마다 발행량이 어떻게 바뀌었는지 그린 선입니다. 빨간 화살표가 충전(발행), 파란 화살표가 환불(소각)입니다. 시연용 스위치로 발행한 수량은 이 선에 들어가지 않습니다.';
   } else {
     $('#coin-last .unit').textContent = '원';
     show(market);

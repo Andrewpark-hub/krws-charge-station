@@ -5,18 +5,18 @@ import { setSupply } from './chart.js';
 
 const $ = selector => document.querySelector(selector);
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
-const pad = value => String(value).padStart(2, '0');
 const key = change => change.at + change.amount;
+// 시각은 보는 사람의 컴퓨터가 어느 나라에 있든 한국 시각으로 적는다. 위쪽 시계와 차트도 한국 시각이다.
+const kst = (time, options) => new Date(time).toLocaleString('en-GB', { timeZone: 'Asia/Seoul', ...options });
 let offset = 0;  // 서버 시계에서 이 컴퓨터 시계를 뺀 값(ms)
 let seen = null; // 지난번에 그린 줄들. 새로 생긴 줄을 깜빡이게 하는 데 쓴다
 let local = false;
 
 // 오늘 것은 시:분:초, 그 전 것은 월.일 시:분 으로 적는다
 function when(text) {
-  const at = new Date(text);
-  const clock = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
-  if (at.toDateString() === new Date().toDateString()) return `${clock}:${pad(at.getSeconds())}`;
-  return `${pad(at.getMonth() + 1)}.${pad(at.getDate())} ${clock}`;
+  const day = kst(text, { month: '2-digit', day: '2-digit' }); // "16/12" 모양
+  if (day === kst(Date.now() + offset, { month: '2-digit', day: '2-digit' })) return kst(text, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return `${day.split('/').reverse().join('.')} ${kst(text, { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 // 한 줄은 발행이나 소각 한 번이다. 충전이 끝나 발행된 줄은 빨강 +, 환불로 소각된 줄은 파랑 - 로 적는다.

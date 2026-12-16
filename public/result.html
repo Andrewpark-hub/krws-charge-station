@@ -9,6 +9,7 @@
 <title>KRWS 충전 결과, 정언빗나무</title>
 <link rel="icon" type="image/png" href="logo.png">
 <link rel="stylesheet" href="style.css">
+<body>
 
 <header class="topbar">
   <div class="topbar-inner">
@@ -52,6 +53,7 @@
         <dt>충전 전 잔액</dt><dd id="before"></dd>
         <dt>충전 후 잔액</dt><dd id="after"></dd>
         <dt class="wide">발행 트랜잭션</dt><dd class="wide" id="tx"></dd>
+        <dt class="wide" id="burn-label" hidden>소각 트랜잭션 (환불)</dt><dd class="wide" id="burn" hidden></dd>
         <dt class="wide">주문번호</dt><dd class="wide" id="order"></dd>
       </dl>
       <p class="sub" id="summary-empty">발행 트랜잭션을 보내면 여기에 해시와 잔액이 나옵니다.</p>
@@ -59,10 +61,12 @@
         <p class="note" role="status" id="note"></p>
         <button id="repeat" hidden>같은 주문으로 다시 요청</button>
         <p class="sub" id="repeat-hint" hidden>같은 주문을 한 번 더 보내도 다시 발행되지 않는지 확인합니다.</p>
+        <a class="button" id="to-refund" href="/index.html" hidden>이 충전 환불하러 가기</a>
         <a class="button primary" id="back" href="/index.html">충전소로 돌아가기</a>
       </div>
     </section>
   </div>
 </main>
 <script type="module" src="/result.js"></script>
+</body>
 </html>
