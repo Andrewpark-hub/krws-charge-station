@@ -3,7 +3,8 @@ import { get, post, follow, sleep, num, short, shortHash, txLink, say, arrowTabs
 import { setupAdvisor } from './ask.js';
 import { setupPrices } from './ticker.js';
 import { setupChart, tick, setTotalSupply } from './chart.js';
-import { setupFeed } from './feed.js';
+import { setupFeed, load as loadFeed } from './feed.js';
+import { stepsPanel, showUnpaid, trackOrder } from './steps.js';
 import { setupGate } from './gate.js';
 
 const $ = selector => document.querySelector(selector);
@@ -94,7 +95,8 @@ async function init() {
       if (http !== 201) throw new Error(order.message);
       // 시연용 금액 조작. 주문은 고른 금액 그대로 두고 결제만 1,000원으로 바꾼다.
       const payAmount = $('#tamper').checked ? 1000 : order.amount;
-      const result = new URL('/result.html', location.origin);
+      // 결제를 마치면 이 화면으로 돌아온다. 토스는 이 주소 뒤에 paymentKey, orderId, amount 를 붙여 준다.
+      const result = new URL('/index.html', location.origin);
       if (mock) {
         result.search = new URLSearchParams({ orderId: order.orderId, paymentKey: 'mock_' + order.orderId, amount: payAmount });
         location.assign(result);
@@ -135,6 +137,9 @@ async function init() {
   }, 10000);
 
   await Promise.all([loadStatus(), loadOrders()]);
+  // 결제를 마치고 돌아왔으면 가운데 칸에 네 단계를 띄운다. 결제위젯을 기다리지 않고 바로 시작한다.
+  const query = new URLSearchParams(location.search);
+  if (query.has('orderId') || query.has('code')) showOrder(query);
 
   // 토스 결제위젯은 맨 마지막에 띄운다. 스크립트를 못 받아도 잔액, 내역, 환불은 이미 떠 있다.
   // 스크립트 주소와 함수 이름은 공식 문서에서 확인했다 (2026-12-16).
@@ -156,6 +161,36 @@ async function init() {
     }
   }
   $('#pay').disabled = false;
+}
+
+// 결제 뒤의 네 단계를 가운데 칸 맨 위에 띄운다. 차트는 그 아래에 그대로 두어서,
+// 단계가 끝날 때마다 발행량 선, 오른쪽 잔액, 체인 상태 칸, 최근 충전과 환불 목록이 같이 바뀌는 것이 한 화면에 보인다.
+function showOrder(query) {
+  const pane = el('section', { className: 'pane', id: 'order-pane', ariaLabel: '충전 진행 단계' });
+  const panel = stepsPanel(false, `
+    <button type="button" class="back">차트로 돌아가기</button>
+    <button type="button" class="to-refund" hidden>이 충전 환불하기</button>`);
+  pane.append(panel);
+  $('.center').prepend(pane);
+  // 닫으면 주소에 붙은 주문 정보도 지운다. 새로고침해도 단계 칸이 다시 뜨지 않는다.
+  panel.querySelector('.back').onclick = () => {
+    pane.remove();
+    history.replaceState(null, '', '/index.html');
+  };
+  panel.querySelector('.to-refund').onclick = () => {
+    setTab('refund');
+    $('#panel').focus();
+    $('#panel').scrollIntoView({ block: 'start' });
+  };
+  pane.scrollIntoView({ block: 'start' });
+  if (query.has('code') && !query.has('paymentKey')) return showUnpaid(panel, query);
+  const body = { orderId: query.get('orderId'), paymentKey: query.get('paymentKey'), amount: Number(query.get('amount')) };
+  return trackOrder(panel, config, body, () => {
+    // 서버가 한 단계를 끝낼 때마다 잔액, 체인 상태, 내역, 최근 목록과 발행량 선을 새로 읽는다
+    loadStatus().catch(() => {});
+    loadOrders().catch(() => {});
+    loadFeed();
+  });
 }
 
 // 결제 버튼 글자와 금액 아래의 안내. 지금 충전하면 거절될 상태면 "받습니다" 대신 어느 단계에서 거절되는지 미리 알려 준다.
@@ -299,8 +334,9 @@ function orderItem(order, withRefund) {
     }
   } else {
     // 끝난 주문도 결과 화면을 다시 열어서 어느 단계까지 갔는지 볼 수 있다
+    // 끝난 주문은 결과 화면을 따로 열어서 어느 단계까지 갔는지 본다. 진행 중인 주문은 이 화면 가운데에서 이어서 진행한다.
     const working = ['paid', 'issuing', 'failed'].includes(order.status);
-    item.querySelector('.row').append(el('a', { className: 'small', href: '/result.html?orderId=' + id, textContent: working ? '이어서 확인' : '단계 보기' }));
+    item.querySelector('.row').append(el('a', { className: 'small', href: (working ? '/index.html?orderId=' : '/result.html?orderId=') + id, textContent: working ? '이어서 확인' : '단계 보기' }));
   }
   return item;
 }

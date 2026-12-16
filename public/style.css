@@ -395,11 +395,21 @@ button.link:hover, a.link:hover { background: none; color: var(--color-ink); }
 /* 결과 화면 */
 .result { display: grid; gap: 1px; background: var(--color-rule); border-bottom: 1px solid var(--color-rule); }
 .result .pane { padding: var(--space-lg) var(--space-md); }
+/* 결과 화면은 칸 하나라서 가운데에 적당한 폭으로 둔다 */
+.result .pane { width: 100%; max-width: 760px; margin: 0 auto; }
 .title { font-size: var(--text-2xl); font-weight: 700; margin-bottom: var(--space-md); }
 .result .steps li { padding-left: var(--space-xl); }
 .result .steps li b { font-size: var(--text-xl); }
 .result .steps li p { font-size: var(--text-lg); }
-.result .actions .small { justify-self: start; }
+.order-steps .actions .small { justify-self: start; }
+.order-steps dl.summary { margin-top: var(--space-md); }
+.order-steps .summary-empty { margin-top: var(--space-sm); }
+/* 3단 화면 가운데에 뜨는 단계 칸. 결제 직후 가장 먼저 보이게 좁은 화면에서는 맨 위로 올린다 */
+#order-pane { order: 0; border-bottom: 1px solid var(--color-rule); }
+#order-pane .title { font-size: var(--text-xl); margin-bottom: var(--space-sm); }
+#order-pane .gain { font-size: var(--text-2xl); }
+#order-pane .actions { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: start; }
+#order-pane .actions .note, #order-pane .actions .repeat-hint { grid-column: 1 / -1; }
 .chain-title { margin: var(--space-lg) 0 var(--space-xs); color: var(--color-ink-2); }
 /* 늘어난 KRWS. 늘어난 숫자라서 오름 색(빨강)으로 쓴다 */
 .gain { margin: calc(-1 * var(--space-xs)) 0 var(--space-md); font-size: var(--text-3xl); font-weight: 700; color: var(--color-up); transform-origin: left center; animation: pop var(--dur-short) var(--ease-out); }
@@ -433,7 +443,6 @@ dl.summary dd.wide { margin-top: calc(-1 * var(--space-2xs)); font-family: var(-
   .panel { grid-column: 2; grid-row: 1 / span 8; order: 0; }
   .center > :first-child { order: 1; }
   .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .result { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); }
   .result .pane { padding: var(--space-lg); }
   .gate { grid-template-columns: minmax(0, 1fr) minmax(0, 480px); min-height: calc(100vh - 49px - 180px); }
   .gate-brand, .gate-card { padding: var(--space-xl) var(--space-lg); }
@@ -451,6 +460,16 @@ dl.summary dd.wide { margin-top: calc(-1 * var(--space-2xs)); font-family: var(-
 }
 @media (min-width: 1280px) {
   .desk { grid-template-columns: 300px minmax(0, 1fr) 380px; }
+}
+/* 넓은 화면에서는 단계 칸을 두 줄로 나눠서(왼쪽 단계, 오른쪽 해시와 버튼) 그 아래 발행량 선이 첫 화면에 같이 보이게 한다 */
+@media (min-width: 1080px) {
+  #order-pane .order-steps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-lg); align-items: start; }
+  #order-pane .title, #order-pane .gain { grid-column: 1 / -1; }
+  #order-pane .steps { grid-column: 1; grid-row: span 3; }
+  #order-pane dl.summary, #order-pane .summary-empty, #order-pane .actions { grid-column: 2; margin-top: 0; }
+  #order-pane dl.summary + .summary-empty + .actions, #order-pane .summary-empty + .actions { margin-top: var(--space-md); }
+  #order-pane .actions { grid-template-columns: minmax(0, 1fr); }
+  #order-pane .steps li { padding-bottom: var(--space-sm); }
 }
 /* 3단이지만 왼쪽 칸이 좁은 폭에서는 코인 이름이 잘리지 않게 이름 옆의 작은 글자를 숨긴다 */
 @media (min-width: 1080px) and (max-width: 1279px) {

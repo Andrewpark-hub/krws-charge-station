@@ -30,7 +30,8 @@ function row(change, fresh) {
   return line;
 }
 
-async function load() {
+// 결제 단계가 바뀌었을 때 checkout.js 가 5초를 기다리지 않고 바로 부른다
+export async function load() {
   if (document.hidden) return;
   let data;
   try {
