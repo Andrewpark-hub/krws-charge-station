@@ -98,11 +98,13 @@ function drawSupply() {
       return info;
     },
   });
-  series.priceScale().applyOptions({ scaleMargins: { top: 0.2, bottom: 0.02 } });
+  series.priceScale().applyOptions({ scaleMargins: { top: 0.2, bottom: 0.08 } });
   series.setData([first, ...points.map(({ time, value }) => ({ time, value })), end]);
   Charts.createSeriesMarkers(series, points.map(point => point.amount > 0
     ? { time: point.time, position: 'belowBar', shape: 'arrowUp', color: color('up') }
-    : { time: point.time, position: 'aboveBar', shape: 'arrowDown', color: color('down') }));
+    : { time: point.time, position: 'aboveBar', shape: 'arrowDown', color: color('down') }),
+    // 화살표 크기만큼 세로축을 넓히지 않게 한다. 넓히면 0 아래에 음수 눈금이 생긴다. 위쪽은 여백을 넉넉히 줘서 화살표가 잘리지 않는다.
+    { autoScale: false });
   chart.timeScale().fitContent();
 }
 
