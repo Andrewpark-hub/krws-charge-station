@@ -70,6 +70,7 @@ export async function readStatus(chain) {
     kyc,
     // 컨트랙트는 날짜가 바뀐 뒤 첫 발행 때 issuedToday 를 0으로 되돌린다. 화면에는 미리 0으로 보여 준다.
     issuedToday: Number(issuedDay) === Math.floor(block.timestamp / DAY) ? Number(issuedToday) : 0,
+    block: block.number, // 방금 읽은 최신 블록 번호
   };
 }
 

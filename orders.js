@@ -27,6 +27,12 @@ const tables = [
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (order_id, kind)
   )`,
+  // 결제 승인, 발행 확인, 소각 확인이 끝난 시각. 발행량 차트와 예상 도착 시간에 쓴다.
+  // 표를 먼저 만든 DB 에도 칸이 생기게 따로 더한다. 이 칸이 생기기 전의 주문은 비어 있다.
+  `ALTER TABLE krws_orders
+    ADD COLUMN IF NOT EXISTS paid_at timestamptz,
+    ADD COLUMN IF NOT EXISTS issued_at timestamptz,
+    ADD COLUMN IF NOT EXISTS burned_at timestamptz`,
   // 도우미에게 질문한 기록. 한 사람이 하루에 물을 수 있는 횟수를 세는 데 쓴다.
   `CREATE TABLE IF NOT EXISTS krws_questions (
     kakao_id text NOT NULL,
@@ -64,6 +70,25 @@ export function openOrders(db) {
       Boolean(await one('INSERT INTO krws_sent (order_id, kind) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING order_id', [orderId, kind])),
     // 트랜잭션을 못 보냈을 때 다시 시도할 수 있게 표시를 지운다.
     release: (orderId, kind) => db.query('DELETE FROM krws_sent WHERE order_id = $1 AND kind = $2', [orderId, kind]),
+    // 화면의 "최근 충전" 목록, 발행량 차트, 예상 도착 시간에 쓰는 값.
+    // 모든 사람의 주문을 보지만 누구의 주문인지와 주문번호는 꺼내지 않는다.
+    async activity(mode) {
+      const recent = (await db.query(
+        "SELECT amount, status, created_at FROM krws_orders WHERE mode = $1 AND status <> 'created' ORDER BY created_at DESC LIMIT 20",
+        [mode])).rows;
+      // 발행이 확인된 주문은 그 시각에 +금액, 소각이 확인된 주문은 -금액. 시각 칸이 비어 있는 예전 주문은 주문 시각으로 대신한다.
+      const changes = (await db.query(
+        `SELECT COALESCE(issued_at, created_at) AS at, amount FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
+         UNION ALL
+         SELECT COALESCE(burned_at, created_at), -amount FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL
+         ORDER BY at, amount DESC`, [mode])).rows;
+      // 최근 10건에서 결제 승인부터 발행 확인까지 걸린 시간의 평균(초)
+      const arrival = await one(
+        `SELECT round(avg(seconds))::int AS seconds, count(*)::int AS count FROM (
+           SELECT extract(epoch FROM issued_at - paid_at) AS seconds FROM krws_orders
+           WHERE mode = $1 AND paid_at IS NOT NULL AND issued_at IS NOT NULL ORDER BY issued_at DESC LIMIT 10) AS last`, [mode]);
+      return { recent, changes, arrival };
+    },
     // 질문 하나를 적고, 최근 24시간 동안 이 사람이 한 질문 수를 돌려준다.
     async countQuestion(kakaoId) {
       await db.query('INSERT INTO krws_questions (kakao_id) VALUES ($1)', [kakaoId]);

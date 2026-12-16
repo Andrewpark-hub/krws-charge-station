@@ -3,13 +3,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="KRWS 충전소의 충전 결과 화면입니다. 결제 승인부터 잔액 반영까지 네 단계를 보여 줍니다.">
-<title>KRWS 충전소 충전 결과</title>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#14171c">
+<meta name="description" content="정언빗나무의 KRWS 충전 결과 화면입니다. 결제 승인부터 잔액 반영까지 네 단계를 보여 줍니다.">
+<title>KRWS 충전 결과, 정언빗나무</title>
+<link rel="icon" type="image/png" href="/logo.png">
 <link rel="stylesheet" href="style.css">
 
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="/index.html"><span class="brand-mark" aria-hidden="true">₩</span>KRWS 충전소</a>
+    <a class="brand" href="/index.html"><img src="/logo.png" width="28" height="28" alt="">정언빗나무</a>
     <nav class="menu keep" aria-label="주 메뉴">
       <a href="/index.html">충전소로</a>
     </nav>
@@ -23,7 +26,7 @@
 <main class="page">
   <h1 class="visually-hidden">충전 결과</h1>
   <div class="result">
-    <section class="card">
+    <section class="pane">
       <h2 class="title" id="title" aria-live="polite">확인하는 중입니다</h2>
       <p class="gain" id="gain" hidden></p>
       <ol class="steps" id="steps">
@@ -35,7 +38,7 @@
       </ol>
     </section>
 
-    <section class="card">
+    <section class="pane">
       <h2>충전 정보</h2>
       <dl class="summary" id="summary" hidden>
         <dt>충전 전 잔액</dt><dd id="before"></dd>
@@ -46,9 +49,9 @@
       <p class="sub" id="summary-empty">발행 트랜잭션을 보내면 여기에 해시와 잔액이 나옵니다.</p>
       <div class="actions">
         <p class="note" role="status" id="note"></p>
-        <button id="repeat" class="secondary" hidden>같은 주문으로 다시 요청</button>
+        <button id="repeat" hidden>같은 주문으로 다시 요청</button>
         <p class="sub" id="repeat-hint" hidden>같은 주문을 한 번 더 보내도 다시 발행되지 않는지 확인합니다.</p>
-        <a class="button" id="back" href="/index.html">충전소로 돌아가기</a>
+        <a class="button primary" id="back" href="/index.html">충전소로 돌아가기</a>
       </div>
     </section>
   </div>

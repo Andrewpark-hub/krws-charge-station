@@ -2,6 +2,8 @@
 import { get, post, follow, sleep, num, shortHash, txLink, say } from './api.js';
 import { setupAdvisor } from './ask.js';
 import { setupPrices } from './ticker.js';
+import { setupChart, tick } from './chart.js';
+import { setupFeed } from './feed.js';
 
 const $ = selector => document.querySelector(selector);
 const el = (tag, props = {}, ...children) => {
@@ -46,7 +48,7 @@ async function init() {
     return;
   }
   $('#who').textContent = me.user.nickname;
-  $('#menu').hidden = $('#account').hidden = false;
+  $('#menu').hidden = $('#account').hidden = $('#strip').hidden = false;
   $('#logout').onclick = async () => {
     await post('/api/auth/logout', {});
     location.assign('/');
@@ -61,7 +63,11 @@ async function init() {
     ? el('a', { href: 'https://sepolia.etherscan.io/address/' + config.user, target: '_blank', rel: 'noreferrer' }, el('code', { textContent: shortHash(config.user) }))
     : el('code', { textContent: shortHash(config.user) });
   $('#wallet').replaceChildren('시연용 지갑 ', address);
-  $('#network').textContent = local ? '로컬 anvil' : 'Sepolia 테스트넷';
+  $('#network').textContent = $('#info-network').textContent = local ? '로컬 anvil' : 'Sepolia 테스트넷';
+  // 입금 정보. 금액은 서버가 정한 세 가지 가운데 가장 작은 것과 큰 것이다.
+  $('#info-min').textContent = num(Math.min(...config.amounts)) + '원';
+  $('#info-max').textContent = num(Math.max(...config.amounts)) + '원';
+  $('#info-daily').textContent = short(config.dailyLimit) + ' KRWS (모든 사용자 합계)';
 
   // 탭. 충전, 환불, 내역 중 하나만 보인다. 위 메뉴의 충전, 내역 링크도 같은 탭을 연다.
   for (const tab of document.querySelectorAll('[data-tab]')) tab.onclick = () => setTab(tab.dataset.tab);
@@ -85,8 +91,12 @@ async function init() {
   $('#amounts').firstChild.click();
   $('#app').hidden = false;
   setupAdvisor(config.advisor);
-  // 참고 시세. 여기서 오류가 나도 충전 화면은 그대로 떠야 해서 따로 받는다.
-  try { setupPrices(); } catch {}
+  // 참고 시세, 차트, 최근 충전. 여기서 오류가 나도 충전 화면은 그대로 떠야 해서 따로 받는다.
+  try {
+    setupChart();
+    setupPrices(tick);
+    setupFeed(local);
+  } catch {}
 
   // 토스 결제위젯. 스크립트 주소와 함수 이름은 공식 문서에서 확인했다 (2026-12-16).
   // https://docs.tosspayments.com/guides/v2/payment-widget/integration
@@ -177,11 +187,12 @@ async function loadStatus() {
   $('#stat-supply').textContent = short(status.totalSupply);
   $('#stat-today').textContent = `${short(status.issuedToday)} / ${short(config.dailyLimit)}` + (limitFull ? ' (한도 참)' : '');
   $('#stat-kyc').textContent = status.kyc ? '등록됨' : '해제됨';
-  // 충전이 막히는 상태면 그 칸을 빨간색으로 칠한다
-  $('#stat-reserve').parentElement.classList.toggle('bad', !status.reserveFresh || reserveLow);
-  $('#stat-today').parentElement.classList.toggle('bad', limitFull);
-  $('#stat-kyc').parentElement.classList.toggle('bad', !status.kyc);
+  // 충전이 막히는 상태면 그 칸을 노란색과 세모 그림으로 알린다. 빨강은 시세가 올랐다는 뜻으로만 쓴다.
+  $('#stat-reserve').parentElement.classList.toggle('warn', !status.reserveFresh || reserveLow);
+  $('#stat-today').parentElement.classList.toggle('warn', limitFull);
+  $('#stat-kyc').parentElement.classList.toggle('warn', !status.kyc);
   $('#stat-kyc').parentElement.classList.toggle('good', status.kyc);
+  $('#stat-block').textContent = '블록 ' + num(status.block);
   $('#left-today').textContent = num(Math.max(0, config.dailyLimit - status.issuedToday));
   $('#kyc-state').textContent = status.kyc ? '등록됨' : '해제됨';
   $('[data-switch=kyc]').textContent = status.kyc ? 'KYC 해제' : 'KYC 다시 등록';

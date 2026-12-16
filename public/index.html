@@ -3,14 +3,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="토스 테스트 결제로 원화를 내면 같은 수량의 KRWS가 Sepolia 테스트넷 지갑에 발행되는 시연용 충전소입니다.">
-<title>KRWS 충전소</title>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#14171c">
+<meta name="description" content="정언빗나무의 KRWS 원화 충전 화면입니다. 토스 테스트 결제로 원화를 내면 같은 수량의 KRWS가 Sepolia 테스트넷 지갑에 발행되는 시연용 화면이고 실제 돈은 움직이지 않습니다.">
+<meta property="og:title" content="KRWS 원화 충전, 정언빗나무">
+<meta property="og:image" content="https://krws-charge-station.vercel.app/logo-full.png">
+<title>KRWS 원화 충전, 정언빗나무</title>
+<link rel="icon" type="image/png" href="/logo.png">
 <link rel="stylesheet" href="style.css">
 
 <!-- 위 내비게이션. 로그인 전에는 로고만 보인다 -->
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="/index.html"><span class="brand-mark" aria-hidden="true">₩</span>KRWS 충전소</a>
+    <a class="brand" href="/index.html"><img src="/logo.png" width="28" height="28" alt="">정언빗나무</a>
     <nav class="menu" id="menu" aria-label="주 메뉴" hidden>
       <a href="#panel" data-tab="charge">충전</a>
       <a href="#panel" data-tab="history">내역</a>
@@ -23,34 +28,84 @@
       <button class="link" id="logout">로그아웃</button>
     </div>
   </div>
+  <!-- 연결 상태, 서버 시계, 흘러가는 시세 띠. 띠는 코인 목록과 같은 값이라 화면 낭독기에는 읽히지 않게 했다 -->
+  <div class="strip" id="strip" hidden>
+    <p class="conn" role="status" id="price-state"></p>
+    <p class="clock">서버 시각 <time id="clock">-</time> KST</p>
+    <div class="tape" aria-hidden="true"><ul class="tape-track" id="tape"></ul></div>
+    <button type="button" class="small" id="tape-toggle" aria-pressed="false">시세 띠 멈춤</button>
+  </div>
 </header>
 
 <main class="page">
   <p class="note error" role="alert" id="boot-note"></p>
 
   <!-- 로그인 화면 -->
-  <section class="card login" id="login" hidden>
+  <section class="login" id="login" hidden>
+    <img src="/logo.png" width="72" height="72" alt="">
     <h1>로그인하고 시작하세요</h1>
     <p>테스트 결제로 KRWS 발행 과정을 보여 주는 시연용 충전소입니다. 실제 돈은 나가지 않습니다.</p>
-    <a class="button" id="login-button" href="/api/auth/login">로그인</a>
+    <a class="button primary" id="login-button" href="/api/auth/login">로그인</a>
     <p class="sub" id="login-text"></p>
     <p class="note error" role="status" id="login-note"></p>
   </section>
 
-  <div class="layout" id="app" hidden>
-    <h1 class="visually-hidden">KRWS 충전</h1>
+  <div class="desk" id="app" hidden>
+    <h1 class="visually-hidden">KRWS 원화 충전</h1>
 
-    <!-- 왼쪽: 내 자산과 체인 상태 -->
-    <div class="overview">
-      <section class="card asset">
-        <div class="asset-head"><h2 class="label">내 KRWS 잔액</h2><span class="chip" id="network"></span></div>
-        <p class="total"><strong id="balance">-</strong> KRWS</p>
-        <p class="sub" id="won"></p>
-        <p class="wallet" id="wallet"></p>
+    <!-- 왼쪽: 코인 목록과 최근 충전 -->
+    <div class="side">
+      <!-- 코인을 바꾸려면 아래 목록과 서버의 prices.js 를 같이 고친다 -->
+      <section class="pane" id="prices">
+        <div class="pane-head"><h2 id="price-title">참고 시세</h2><span class="sub">빗썸 원화 마켓</span></div>
+        <label class="visually-hidden" for="coin-search">코인 검색</label>
+        <input type="search" id="coin-search" placeholder="코인 이름이나 심볼 검색" autocomplete="off">
+        <div class="coin-head" aria-hidden="true"><span>코인</span><span>현재가 (원)</span><span>전일 대비</span></div>
+        <ul class="coins" id="coins" aria-labelledby="price-title">
+          <li><button type="button" class="coin" data-market="KRWS" aria-pressed="true">
+            <span class="name">KRWS <small>원화 스테이블코인</small></span><span class="price">1</span><span class="rate">고정</span></button></li>
+          <li><button type="button" class="coin" data-market="KRW-BTC" aria-pressed="false">
+            <span class="name">비트코인 <small>BTC</small></span><span class="price">-</span><span class="rate">-</span></button></li>
+          <li><button type="button" class="coin" data-market="KRW-ETH" aria-pressed="false">
+            <span class="name">이더리움 <small>ETH</small></span><span class="price">-</span><span class="rate">-</span></button></li>
+          <li><button type="button" class="coin" data-market="KRW-SOL" aria-pressed="false">
+            <span class="name">솔라나 <small>SOL</small></span><span class="price">-</span><span class="rate">-</span></button></li>
+          <li><button type="button" class="coin" data-market="KRW-USDT" aria-pressed="false">
+            <span class="name">테더 <small>USDT</small></span><span class="price">-</span><span class="rate">-</span></button></li>
+        </ul>
+        <p class="note" role="status" id="price-note"></p>
+        <p class="sub">전일 대비는 전날 종가와 비교한 값입니다. 참고용 숫자이며 충전 금액 계산에는 쓰지 않습니다. 충전은 언제나 1원에 1 KRWS입니다.</p>
       </section>
 
-      <section class="card">
-        <h2>체인 상태</h2>
+      <section class="pane" id="feed">
+        <div class="pane-head"><h2 id="feed-title">최근 충전</h2><span class="sub">모든 사용자, 최근 20건</span></div>
+        <table class="feed" aria-labelledby="feed-title">
+          <thead><tr><th scope="col">시각</th><th scope="col">금액 (원)</th><th scope="col">상태</th></tr></thead>
+          <tbody id="feed-rows"><tr><td colspan="3" class="empty">불러오는 중</td></tr></tbody>
+        </table>
+      </section>
+    </div>
+
+    <!-- 가운데: 차트와 체인 상태 -->
+    <div class="center">
+      <section class="pane" aria-labelledby="coin-name">
+        <div class="chart-head">
+          <h2 id="coin-name">KRWS <small>원화 스테이블코인</small></h2>
+          <p class="last" id="coin-last" data-market="KRWS"><strong class="price">1</strong> 원 <span class="rate">고정</span></p>
+          <div class="units" id="units" role="group" aria-label="봉 단위" hidden>
+            <button type="button" data-unit="1" aria-pressed="false">1분</button>
+            <button type="button" data-unit="15" aria-pressed="true">15분</button>
+            <button type="button" data-unit="60" aria-pressed="false">1시간</button>
+            <button type="button" data-unit="day" aria-pressed="false">일</button>
+          </div>
+        </div>
+        <p class="sub" id="chart-kind"></p>
+        <div class="chart" id="chart" hidden></div>
+        <p class="note" role="status" id="chart-note"></p>
+      </section>
+
+      <section class="pane">
+        <div class="pane-head"><h2>체인 상태</h2><span class="sub" id="stat-block"></span></div>
         <dl class="stats">
           <div><dt>준비금</dt><dd id="stat-reserve">-</dd></div>
           <div><dt>총 발행량 (KRWS)</dt><dd id="stat-supply">-</dd></div>
@@ -60,8 +115,8 @@
         <p class="sub">감사인이 보고한 은행 잔고(준비금)보다 많이 발행할 수 없습니다. 하루 발행 한도는 1억이고, 본인 확인을 마친 지갑만 받을 수 있습니다.</p>
       </section>
 
-      <section class="card demo" id="demo" hidden>
-        <div class="demo-head"><h2>시연용 예외 만들기</h2><span class="sub" id="demo-state"></span>
+      <section class="pane demo" id="demo" hidden>
+        <div class="pane-head"><h2>시연용 예외 만들기</h2><span class="sub" id="demo-state"></span>
           <button class="small" id="demo-toggle" aria-expanded="false" aria-controls="demo-body">펼치기</button></div>
         <div id="demo-body" hidden>
         <p class="sub">예외 상황을 일부러 만듭니다. 아래 세 버튼은 체인에 실제 트랜잭션을 보내고, 다시 누를 때까지 모든 접속자에게 같은 상태로 남습니다.</p>
@@ -84,27 +139,8 @@
         </div>
       </section>
 
-      <!-- 참고 시세. 종목을 바꾸려면 아래 줄과 서버의 prices.js 를 같이 고친다 -->
-      <section class="card" id="prices">
-        <div class="price-head"><h2 id="price-title">참고 시세</h2><span class="tag" role="status" id="price-state"></span></div>
-        <table class="prices" aria-labelledby="price-title">
-          <thead><tr><th scope="col">코인</th><th scope="col">1개 가격</th><th scope="col">전일 대비</th></tr></thead>
-          <tbody>
-            <tr class="fixed"><th scope="row">KRWS <span>원화 스테이블코인</span></th><td>1원</td><td>고정</td></tr>
-          </tbody>
-          <tbody id="price-rows">
-            <tr data-market="KRW-BTC"><th scope="row">비트코인 <span>BTC</span></th><td>-</td><td>-</td></tr>
-            <tr data-market="KRW-ETH"><th scope="row">이더리움 <span>ETH</span></th><td>-</td><td>-</td></tr>
-            <tr data-market="KRW-SOL"><th scope="row">솔라나 <span>SOL</span></th><td>-</td><td>-</td></tr>
-            <tr data-market="KRW-USDT"><th scope="row">테더 <span>USDT</span></th><td>-</td><td>-</td></tr>
-          </tbody>
-        </table>
-        <p class="note" role="status" id="price-note"></p>
-        <p class="sub">빗썸 원화 마켓의 현재가이고, 전일 대비는 전날 종가와 비교한 값입니다. 참고용 숫자이며 충전 금액 계산에는 쓰지 않습니다. 충전은 언제나 1원에 1 KRWS입니다.</p>
-      </section>
-
-      <section class="card" id="advisor" hidden>
-        <h2>KRWS 도우미에게 묻기</h2>
+      <section class="pane" id="advisor" hidden>
+        <div class="pane-head"><h2>KRWS 도우미에게 묻기</h2></div>
         <p class="sub">스테이블코인의 원리, 이 충전소의 상태, 어떤 용도에 써도 될지 물어보세요. Claude가 답하며, 투자 조언이 아니라 학습용 설명입니다.</p>
         <div class="examples" id="examples">
           <button type="button" class="small">스테이블코인은 어떻게 1원 가치를 지켜?</button>
@@ -121,8 +157,15 @@
       </section>
     </div>
 
-    <!-- 오른쪽: 원화로 KRWS 충전 패널. 충전, 환불, 내역 탭 -->
-    <section class="card panel" id="panel" aria-labelledby="panel-title">
+    <!-- 오른쪽: 원화로 KRWS 충전 패널. 잔액, 그리고 충전, 환불, 내역 탭 -->
+    <section class="pane panel" id="panel" aria-labelledby="panel-title">
+      <div class="asset">
+        <div class="pane-head"><h2 class="label">내 KRWS 잔액</h2><span class="chip" id="network"></span></div>
+        <p class="total"><strong id="balance">-</strong> KRWS</p>
+        <p class="sub" id="won"></p>
+        <p class="wallet sub" id="wallet"></p>
+      </div>
+
       <div class="panel-head">
         <h2 id="panel-title">원화로 KRWS 충전과 환불</h2>
         <div class="tabs" role="tablist" aria-label="충전 패널">
@@ -133,36 +176,50 @@
       </div>
 
       <div class="view" id="view-charge" role="tabpanel" aria-labelledby="tab-charge">
+        <!-- 입금 화면의 기본 정보. 값은 서버 설정과 체인, 충전 기록에서 온다 -->
+        <dl class="info">
+          <div><dt>입금 네트워크</dt><dd id="info-network">-</dd></div>
+          <div><dt>충전 비율</dt><dd>1원에 1 KRWS, 수수료 없음</dd></div>
+          <div><dt>최소 금액</dt><dd id="info-min">-</dd></div>
+          <div><dt>1회 한도</dt><dd id="info-max">-</dd></div>
+          <div><dt>하루 발행 한도</dt><dd id="info-daily">-</dd></div>
+          <div><dt>오늘 남은 발행 한도</dt><dd><b id="left-today">-</b> KRWS</dd></div>
+          <div><dt>예상 도착 시간</dt><dd id="info-arrival">-</dd></div>
+        </dl>
+
         <p class="field-label">결제 수단</p>
         <p class="readonly" id="method-text">확인 중</p>
         <div id="payment-method"></div>
 
-        <div class="field-label">
-          <span id="amount-title">충전 금액</span>
-          <span class="sub">오늘 남은 발행 한도 <b id="left-today">-</b> KRWS</span>
-        </div>
+        <p class="field-label" id="amount-title">충전 금액</p>
         <output class="amount-box" id="amount-box" aria-labelledby="amount-title"><b id="amount-value">-</b><span>원</span></output>
         <div class="amounts" id="amounts" role="group" aria-labelledby="amount-title"></div>
         <p class="receive" id="receive"></p>
 
         <div id="agreement"></div>
-        <button id="pay" disabled>충전하기</button>
+        <button class="primary" id="pay" disabled>충전하기</button>
         <p class="note" role="status" id="note"></p>
 
-        <ul class="guide">
-          <li>결제가 승인되면 준비금을 확인하고 KRWS를 발행합니다. 발행이 블록에 들어갈 때까지 10초 넘게 걸릴 수 있습니다.</li>
-          <li>결제는 됐는데 발행이 거절되면 결제를 자동으로 취소합니다.</li>
-          <li>같은 주문으로 두 번 발행되지 않습니다.</li>
-          <li>모든 접속자가 시연용 지갑 하나를 같이 씁니다. 실제 돈은 나가지 않습니다.</li>
-        </ul>
+        <details class="guide">
+          <summary>충전 유의사항</summary>
+          <ul>
+            <li>결제가 승인되면 준비금을 확인하고 KRWS를 발행합니다. 발행이 블록에 들어갈 때까지 10초 넘게 걸릴 수 있습니다.</li>
+            <li>결제는 됐는데 발행이 거절되면 결제를 자동으로 취소합니다.</li>
+            <li>같은 주문으로 두 번 발행되지 않습니다.</li>
+            <li>모든 접속자가 시연용 지갑 하나를 같이 씁니다. 실제 돈은 나가지 않습니다.</li>
+          </ul>
+        </details>
       </div>
 
       <div class="view" id="view-refund" role="tabpanel" aria-labelledby="tab-refund" hidden>
-        <ul class="guide">
-          <li>환불하면 KRWS를 먼저 소각하고, 소각이 블록에서 확인된 뒤 결제를 취소합니다.</li>
-          <li>KYC가 해제된 지갑은 KRWS를 소각할 수 없어서 환불도 되지 않습니다.</li>
-          <li>환불하기를 한 번 누르면 확인 버튼으로 바뀌고, 한 번 더 눌러야 소각이 시작됩니다.</li>
-        </ul>
+        <details class="guide" open>
+          <summary>환불 유의사항</summary>
+          <ul>
+            <li>환불하면 KRWS를 먼저 소각하고, 소각이 블록에서 확인된 뒤 결제를 취소합니다.</li>
+            <li><abbr title="본인 확인">KYC</abbr>가 해제된 지갑은 KRWS를 소각할 수 없어서 환불도 되지 않습니다.</li>
+            <li>환불하기를 한 번 누르면 확인 버튼으로 바뀌고, 한 번 더 눌러야 소각이 시작됩니다.</li>
+          </ul>
+        </details>
         <ul class="history" id="refund-list"></ul>
       </div>
 
@@ -173,5 +230,28 @@
     </section>
   </div>
 </main>
+
+<!-- 맨 아래. 함께하는 곳은 전부 지어낸 장난 이름이고 마크도 직접 그린 도형이다 -->
+<footer class="foot">
+  <section class="partners" aria-labelledby="partners-title">
+    <h2 id="partners-title">함께하는 곳</h2>
+    <ul>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 10.5l4 4 4-4"/></svg>다운비트</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" transform="rotate(45 12 12)"/><path d="M8.5 12h7"/></svg>빚썸</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-5 9 5-9 5z"/><path d="M7 12.5V17c3 2 7 2 10 0v-4.5"/></svg>영등포 취업사관학교</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg>코인빵원</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V11a4 4 0 0 1-1-6c2-2 12-2 14 0a4 4 0 0 1-1 6v9z"/></svg>토스트뱅크</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 13.5c1.2 2 6.8 2 8 0M9 9.5v.5M15 9.5v.5"/></svg>신난은행</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4M10.5 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4A1.5 1.5 0 0 0 19 19l-5.5-10V3"/><path d="M8 15h8"/></svg>국민연금술사</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/></svg>우리집은행</li>
+    </ul>
+    <p class="sub">위 회사들은 시연용으로 지어낸 이름이며 실제 회사와 관계없습니다.</p>
+  </section>
+  <div class="credits">
+    <p>정언빗나무는 수업 실습으로 만든 시연용 화면이고 실제 거래소가 아닙니다. 결제는 토스 테스트 결제이고 KRWS는 Sepolia 테스트넷에 있어서 실제 돈은 움직이지 않습니다.</p>
+    <p>참고 시세와 캔들은 빗썸 공개 API에서 받은 값입니다. 차트는 TradingView Lightweight Charts™로 그렸습니다. Copyright (c) 2025 TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">https://www.tradingview.com/</a></p>
+  </div>
+</footer>
+<script src="/vendor/lightweight-charts.standalone.production.js" defer></script>
 <script type="module" src="/checkout.js"></script>
 </html>

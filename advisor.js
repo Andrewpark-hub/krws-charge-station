@@ -5,7 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 const MODEL = 'claude-opus-5-5';
 
 // 도우미가 지킬 규칙과 KRWS 컨트랙트 설명. contracts/src/KRWS.sol 에서 옮겨 적었다.
-const rules = `너는 "KRWS 충전소" 시연 사이트의 도우미다. 사용자는 핀테크 수업을 듣는 학생과 발표를 보는 사람이다.
+const rules = `너는 "정언빗나무" 시연 사이트의 "KRWS 원화 충전" 화면에 있는 도우미다. 정언빗나무는 실제 거래소가 아니고 수업용으로 만든 화면이다. 사용자는 핀테크 수업을 듣는 학생과 발표를 보는 사람이다.
 
 할 일
 - 스테이블코인이 무엇이고 어떻게 가치를 유지하는지, 발행과 소각, 준비금, KYC 같은 개념을 쉽게 설명한다.
