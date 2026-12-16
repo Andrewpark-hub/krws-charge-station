@@ -1,0 +1,131 @@
+// 회원가입, 아이디 로그인, 비밀번호 다시 정하기, 내 정보, 탈퇴.
+// 개인정보 보호법에서 확인해서 반영한 내용은 README 의 "회원가입과 개인정보" 에 적었다.
+import express from 'express';
+import { randomBytes } from 'node:crypto';
+import { hashSecret, checkSecret, newRecoveryCode, plainCode } from './auth.js';
+import { LOCK_AFTER } from './users.js';
+
+const idRule = /^[a-z0-9_]{4,20}$/;
+// 비밀번호는 10자에서 72자까지이고 영문과 숫자가 모두 들어 있어야 한다. 아이디와 같으면 안 된다.
+const goodPassword = (password, loginId) => typeof password === 'string' && password.length >= 10 && password.length <= 72
+  && /[A-Za-z]/.test(password) && /[0-9]/.test(password) && password.toLowerCase() !== loginId;
+const cleanId = body => String(body?.loginId ?? '').trim().toLowerCase();
+const messages = {
+  agree: '필수 동의 항목에 모두 동의해야 가입할 수 있습니다.',
+  id: '아이디는 영문 소문자, 숫자, 밑줄(_)로 4자에서 20자까지 쓸 수 있습니다.',
+  password: '비밀번호는 영문과 숫자를 섞어 10자 이상으로 정하세요. 아이디와 같으면 안 됩니다.',
+  nickname: '닉네임은 1자에서 12자까지 쓸 수 있습니다.',
+  // 아이디가 없는 것인지 비밀번호가 틀린 것인지는 알려 주지 않는다
+  wrong: '아이디 또는 비밀번호가 맞지 않습니다.',
+  wrongCode: '아이디 또는 복구 코드가 맞지 않습니다.',
+  locked: `${LOCK_AFTER}번 연달아 틀려서 5분 동안 잠겼습니다. 조금 뒤 다시 시도하세요.`,
+  login: '로그인이 필요합니다.',
+};
+
+// users 와 orders 는 DB 함수 묶음이다. signIn(res, user) 은 로그인 쿠키를 굽고, signOut(res) 은 지우고,
+// userOf(req) 는 쿠키에서 로그인한 사람을 읽는다. 셋 다 lib/app.js 에 있다.
+// place 는 회원 정보가 저장되는 곳을 화면에 알려 주는 글자다(예: Neon us-east-1).
+export function accountRoutes({ users, orders, signIn, signOut, userOf, place }) {
+  const router = express.Router();
+  const stop = (res, status, message) => res.status(status).json({ message });
+
+  // 회원가입. 필수 동의 네 가지(만 14세 이상, 이용약관, 개인정보 수집·이용, 국외 이전)를 모두 해야 가입된다.
+  router.post('/auth/signup', async (req, res) => {
+    const { password, agree } = req.body ?? {};
+    const loginId = cleanId(req.body);
+    const nickname = String(req.body?.nickname ?? '').trim();
+    if (!['age', 'terms', 'privacy', 'overseas'].every(name => agree?.[name] === true)) return stop(res, 400, messages.agree);
+    if (!idRule.test(loginId)) return stop(res, 400, messages.id);
+    if (!goodPassword(password, loginId)) return stop(res, 400, messages.password);
+    if (nickname.length < 1 || nickname.length > 12) return stop(res, 400, messages.nickname);
+    // 공개 주소라서 한 시간에 30명까지만 가입을 받는다
+    if (await users.recentCount() >= 30) return stop(res, 429, '지금은 가입이 많습니다. 한 시간쯤 뒤에 다시 시도하세요.');
+    const recoveryCode = newRecoveryCode();
+    const user = await users.add({
+      userId: 'u_' + randomBytes(12).toString('hex'), loginId, nickname,
+      passwordHash: await hashSecret(password), recoveryHash: await hashSecret(plainCode(recoveryCode)),
+    });
+    if (!user) return stop(res, 409, '이미 쓰고 있는 아이디입니다.');
+    signIn(res, { id: user.user_id, nickname });
+    // 복구 코드는 이때 한 번만 알려 준다. 서버에는 되찾을 수 없는 값으로만 남는다.
+    res.status(201).json({ nickname, recoveryCode });
+  });
+
+  // 아이디 로그인
+  router.post('/auth/signin', async (req, res) => {
+    const loginId = cleanId(req.body);
+    const password = req.body?.password;
+    const user = idRule.test(loginId) && typeof password === 'string' && password.length <= 72 ? await users.find(loginId) : null;
+    if (!user) return stop(res, 401, messages.wrong);
+    if (user.locked) return stop(res, 429, messages.locked);
+    if (!await checkSecret(password, user.password_hash)) {
+      await users.fail(user.user_id);
+      return stop(res, 401, messages.wrong);
+    }
+    await users.clear(user.user_id);
+    signIn(res, { id: user.user_id, nickname: user.nickname });
+    res.json({ nickname: user.nickname });
+  });
+
+  // 비밀번호 다시 정하기. 이메일을 받지 않아서 메일로 찾을 수 없다. 가입할 때 준 복구 코드로 본인인지 확인한다.
+  router.post('/auth/reset', async (req, res) => {
+    const loginId = cleanId(req.body);
+    const { recoveryCode, password } = req.body ?? {};
+    if (!goodPassword(password, loginId)) return stop(res, 400, messages.password);
+    const user = idRule.test(loginId) ? await users.find(loginId) : null;
+    if (!user) return stop(res, 401, messages.wrongCode);
+    if (user.locked) return stop(res, 429, messages.locked);
+    if (!await checkSecret(plainCode(recoveryCode), user.recovery_hash)) {
+      await users.fail(user.user_id);
+      return stop(res, 401, messages.wrongCode);
+    }
+    // 한 번 쓴 복구 코드는 버리고 새 코드를 준다
+    const next = newRecoveryCode();
+    await users.setPassword(user.user_id, await hashSecret(password), await hashSecret(plainCode(next)));
+    signIn(res, { id: user.user_id, nickname: user.nickname });
+    res.json({ nickname: user.nickname, recoveryCode: next });
+  });
+
+  // 여기부터는 로그인한 사람만 쓴다.
+  // 내 정보 보기. 서버가 나에 대해 저장하고 있는 것을 그대로 보여 준다.
+  router.get('/account', async (req, res) => {
+    const me = userOf(req);
+    if (!me) return stop(res, 401, messages.login);
+    const user = await users.findById(me.id);
+    if (user) return res.json({ via: 'id', loginId: user.login_id, nickname: user.nickname, createdAt: user.created_at, agreedAt: user.agreed_at, place });
+    // 탈퇴한 뒤에 다른 기기에 남아 있던 쿠키라면 로그인을 푼다
+    if (me.id.startsWith('u_')) {
+      signOut(res);
+      return stop(res, 401, messages.login);
+    }
+    res.json({ via: me.id === 'mock' ? 'mock' : 'kakao', nickname: me.nickname, place });
+  });
+
+  // 비밀번호 바꾸기. 지금 비밀번호를 한 번 더 확인한다.
+  router.post('/account/password', async (req, res) => {
+    const me = userOf(req);
+    if (!me) return stop(res, 401, messages.login);
+    const user = await users.findById(me.id);
+    if (!user) return stop(res, 400, '아이디로 가입한 회원만 비밀번호를 바꿀 수 있습니다.');
+    const { current, password } = req.body ?? {};
+    if (typeof current !== 'string' || !await checkSecret(current, user.password_hash)) return stop(res, 401, '지금 비밀번호가 맞지 않습니다.');
+    if (!goodPassword(password, user.login_id)) return stop(res, 400, messages.password);
+    await users.setPassword(user.user_id, await hashSecret(password));
+    res.json({});
+  });
+
+  // 탈퇴. 회원 줄을 지우고, 주문에 적힌 회원 번호를 지워서 누구의 주문이었는지 알 수 없게 한다.
+  // 카카오로 들어온 사람은 회원 줄이 없으므로 주문의 카카오 회원번호만 지운다.
+  router.post('/account/leave', async (req, res) => {
+    const me = userOf(req);
+    if (!me) return stop(res, 401, messages.login);
+    const user = await users.findById(me.id);
+    if (user && !(typeof req.body?.password === 'string' && await checkSecret(req.body.password, user.password_hash))) return stop(res, 401, '비밀번호가 맞지 않습니다.');
+    await orders.forget(me.id);
+    if (user) await users.remove(user.user_id);
+    signOut(res);
+    res.json({});
+  });
+
+  return router;
+}

@@ -89,8 +89,16 @@ export function openOrders(db) {
            WHERE mode = $1 AND paid_at IS NOT NULL AND issued_at IS NOT NULL ORDER BY issued_at DESC LIMIT 10) AS last`, [mode]);
       return { recent, changes, arrival };
     },
+    // 탈퇴한 사람의 흔적을 지운다. 주문은 발행량 기록으로 남기되 회원 번호를 left 로 바꿔서 누구 것인지 알 수 없게 하고,
+    // 도우미 질문 횟수 기록은 지운다.
+    async forget(kakaoId) {
+      await db.query("UPDATE krws_orders SET kakao_id = 'left' WHERE kakao_id = $1", [kakaoId]);
+      await db.query('DELETE FROM krws_questions WHERE kakao_id = $1', [kakaoId]);
+    },
     // 질문 하나를 적고, 최근 24시간 동안 이 사람이 한 질문 수를 돌려준다.
     async countQuestion(kakaoId) {
+      // 하루치만 세므로 이틀이 지난 기록은 지운다
+      await db.query("DELETE FROM krws_questions WHERE created_at < now() - interval '2 days'");
       await db.query('INSERT INTO krws_questions (kakao_id) VALUES ($1)', [kakaoId]);
       const row = await one("SELECT count(*)::int AS n FROM krws_questions WHERE kakao_id = $1 AND created_at > now() - interval '1 day'", [kakaoId]);
       return row.n;

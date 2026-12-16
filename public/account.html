@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#14171c">
+<meta name="description" content="정언빗나무에 저장된 내 정보를 보고 비밀번호를 바꾸거나 탈퇴하는 화면입니다.">
+<title>내 정보, 정언빗나무</title>
+<link rel="icon" type="image/png" href="/logo.png">
+<link rel="stylesheet" href="style.css">
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/index.html"><img src="/logo.png" width="28" height="28" alt="">정언빗나무</a>
+    <nav class="menu keep" aria-label="주 메뉴">
+      <a href="/index.html">충전소로</a>
+    </nav>
+  </div>
+</header>
+
+<main class="doc">
+  <h1>내 정보</h1>
+  <p class="note error" role="alert" id="boot-note"></p>
+
+  <!-- 서버가 나에 대해 저장하고 있는 것 -->
+  <section aria-labelledby="mine-title">
+    <h2 id="mine-title">저장된 정보</h2>
+    <dl class="info">
+      <div><dt>로그인 방법</dt><dd id="my-via">-</dd></div>
+      <div id="my-id-row" hidden><dt>아이디</dt><dd id="my-id"></dd></div>
+      <div><dt>닉네임</dt><dd id="my-nickname">-</dd></div>
+      <div id="my-created-row" hidden><dt>가입한 날</dt><dd id="my-created"></dd></div>
+      <div id="my-agreed-row" hidden><dt>약관과 개인정보에 동의한 때</dt><dd id="my-agreed"></dd></div>
+      <div><dt>저장된 곳</dt><dd id="my-place">-</dd></div>
+    </dl>
+    <p class="sub" id="my-text"></p>
+    <p class="sub">무엇을 왜 저장하는지는 <a href="/privacy.html">개인정보 처리방침</a>에 있습니다.</p>
+  </section>
+
+  <!-- 아이디로 가입한 사람에게만 보인다 -->
+  <section aria-labelledby="password-title" id="password-section" hidden>
+    <h2 id="password-title">비밀번호 바꾸기</h2>
+    <form class="fields" id="password-form">
+      <label for="password-current">지금 비밀번호</label>
+      <input id="password-current" name="current" type="password" autocomplete="current-password" maxlength="72" required>
+      <label for="password-new">새 비밀번호</label>
+      <input id="password-new" name="password" type="password" autocomplete="new-password" maxlength="72" required aria-describedby="password-hint">
+      <p class="sub" id="password-hint">영문과 숫자를 섞어 10자 이상</p>
+      <label for="password-again">새 비밀번호 확인</label>
+      <input id="password-again" name="again" type="password" autocomplete="new-password" maxlength="72" required>
+      <button>비밀번호 바꾸기</button>
+      <p class="note" role="status" id="password-note"></p>
+    </form>
+  </section>
+
+  <section aria-labelledby="leave-title">
+    <h2 id="leave-title">탈퇴</h2>
+    <p class="sub">탈퇴하면 저장된 회원 정보를 바로 지우고, 충전 내역에서 내 회원 번호를 지워서 누구의 내역이었는지 알 수 없게 합니다. 지운 뒤에는 되돌릴 수 없고, 환불하지 않은 충전도 더는 환불할 수 없습니다.</p>
+    <form class="fields" id="leave-form">
+      <div id="leave-password-row" hidden>
+        <label for="leave-password">비밀번호</label>
+        <input id="leave-password" name="password" type="password" autocomplete="current-password" maxlength="72">
+      </div>
+      <label class="check"><input type="checkbox" id="leave-sure" required> 되돌릴 수 없다는 것을 확인했습니다</label>
+      <button class="small danger">탈퇴하고 내 정보 지우기</button>
+      <p class="note error" role="alert" id="leave-note"></p>
+    </form>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="credits">
+    <p><a href="/privacy.html"><b>개인정보 처리방침</b></a> <a href="/terms.html">이용약관</a></p>
+    <p>정언빗나무는 수업 실습으로 만든 시연용 화면이고 실제 거래소가 아닙니다.</p>
+  </div>
+</footer>
+<script type="module" src="/account.js"></script>
+</html>

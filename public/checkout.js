@@ -4,6 +4,7 @@ import { setupAdvisor } from './ask.js';
 import { setupPrices } from './ticker.js';
 import { setupChart, tick } from './chart.js';
 import { setupFeed } from './feed.js';
+import { setupGate } from './gate.js';
 
 const $ = selector => document.querySelector(selector);
 const el = (tag, props = {}, ...children) => {
@@ -18,9 +19,6 @@ const labels = {
 };
 const refunding = ['issued', 'redeeming', 'burned']; // 환불이 아직 안 끝난 상태
 const demoKey = new URLSearchParams(location.search).get('demo');
-// 카카오 로그인 버튼에 넣는 말풍선 심볼. 카카오 디자인 가이드가 버튼에 심볼을 넣으라고 한다.
-const kakaoSymbol = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="#000" d="M9 1.5C4.6 1.5 1 4.3 1 7.8c0 2.2 1.5 4.2 3.7 5.3l-.9 3.3c-.1.3.2.5.5.3l3.9-2.6c.3 0 .5.1.8.1 4.4 0 8-2.8 8-6.4S13.4 1.5 9 1.5z"/></svg>';
-
 // 큰 금액은 억 단위로 줄여 쓴다. 1억으로 나누어떨어지지 않으면 그대로 쓴다.
 const short = value => value >= 1e8 && value % 1e8 === 0 ? num(value / 1e8) + '억' : num(value);
 
@@ -32,21 +30,9 @@ let confirming = null; // 환불 확인을 기다리는 주문번호
 const messages = {}; // 주문번호별 환불 결과 문구
 
 async function init() {
-  // 로그인 안 했으면 로그인 화면만 보여 준다.
+  // 로그인 안 했으면 로그인 입구만 보여 준다.
   const me = await get('/api/me');
-  if (!me.user) {
-    const button = $('#login-button');
-    if (me.kakao) {
-      button.classList.add('kakao');
-      button.innerHTML = kakaoSymbol + '<span>카카오 로그인</span>';
-    } else {
-      button.textContent = '모의 로그인';
-      $('#login-text').textContent = '카카오 로그인 키가 없어서 모의 사용자로 들어갑니다.';
-    }
-    if (new URLSearchParams(location.search).has('login')) $('#login-note').textContent = '로그인하지 못했습니다. 다시 시도해 주세요.';
-    $('#login').hidden = false;
-    return;
-  }
+  if (!me.user) return setupGate(me);
   $('#who').textContent = me.user.nickname;
   $('#menu').hidden = $('#account').hidden = $('#strip').hidden = false;
   $('#logout').onclick = async () => {

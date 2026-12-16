@@ -1,10 +1,38 @@
-// 로그인. 카카오 로그인(REST API)과 로그인 상태를 담는 서명된 쿠키.
+// 로그인. 카카오 로그인(REST API), 로그인 상태를 담는 서명된 쿠키, 비밀번호를 저장하는 방법.
 // 카카오 주소와 요청 형식은 공식 문서를 읽고 확인했다 (2026-12-16).
 //   https://developers.kakao.com/docs/ko/kakaologin/rest-api
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual, randomBytes, scrypt } from 'node:crypto';
+import { promisify } from 'node:util';
 
 const DAY = 24 * 60 * 60 * 1000;
 const signature = (body, secret) => createHmac('sha256', secret).update(body).digest('base64url');
+
+// 비밀번호와 복구 코드는 원래 값을 되찾을 수 없게 scrypt 로 바꿔서 저장한다(일방향 암호화).
+// 사람마다 다른 소금(salt)을 섞어서, 같은 비밀번호라도 저장되는 값이 다르다. 저장 모양은 "소금.결과" 다.
+// 세기는 OWASP 가 scrypt 에 권하는 설정 가운데 하나다 (N=2^15, r=8, p=3, 메모리 32MiB).
+//   https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html (2026-12-16 확인)
+const scryptAsync = promisify(scrypt);
+const STRENGTH = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
+
+export async function hashSecret(secret) {
+  const salt = randomBytes(16);
+  const hash = await scryptAsync(secret, salt, 32, STRENGTH);
+  return salt.toString('base64url') + '.' + hash.toString('base64url');
+}
+
+// 입력한 값을 같은 소금으로 바꿔 보고, 저장해 둔 값과 같은지 본다
+export async function checkSecret(secret, saved) {
+  const [salt, hash] = String(saved).split('.').map(part => Buffer.from(part, 'base64url'));
+  return timingSafeEqual(await scryptAsync(secret, salt, hash.length, STRENGTH), hash);
+}
+
+// 복구 코드를 새로 만든다. 헷갈리는 글자(0, O, 1, I)를 뺀 32가지 글자로 20자다.
+// 화면에는 네 글자씩 끊어 보여 주고, 저장하거나 비교할 때는 plainCode 로 줄표와 빈칸을 뺀다.
+export function newRecoveryCode() {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return [...randomBytes(20)].map(byte => letters[byte % 32]).join('').match(/.{4}/g).join('-');
+}
+export const plainCode = code => String(code).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 // 로그인한 사람 정보를 쿠키 값으로 만든다. 값은 "내용.서명" 모양이다.
 // 서버 메모리에 세션을 두지 않아서 Vercel 함수가 새로 떠도 로그인이 유지된다.
