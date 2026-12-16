@@ -15,3 +15,10 @@ contracts/broadcast/
 
 .vercel/
 .DS_Store
+
+# 디자인 점검 도구(Hallmark, Impeccable)가 만든 파일. 레포에는 올리지 않는다 (정언님 결정, 2026-12-16)
+.claude/
+.hallmark/
+.impeccable/
+PRODUCT.md
+skills-lock.json
