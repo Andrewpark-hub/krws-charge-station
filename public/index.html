@@ -6,48 +6,85 @@
 <meta name="description" content="토스 테스트 결제로 원화를 내면 같은 수량의 KRWS가 Sepolia 테스트넷 지갑에 발행되는 시연용 충전소입니다.">
 <title>KRWS 충전소</title>
 <link rel="stylesheet" href="style.css">
-<main class="charge">
-  <header>
-    <h1>KRWS 충전소</h1>
-    <span class="mode" id="mode" hidden></span>
-  </header>
+
+<!-- 위 내비게이션. 로그인 전에는 로고만 보인다 -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/index.html"><span class="brand-mark" aria-hidden="true">₩</span>KRWS 충전소</a>
+    <nav class="menu" id="menu" aria-label="주 메뉴" hidden>
+      <a href="#panel" data-tab="charge">충전</a>
+      <a href="#panel" data-tab="history">내역</a>
+      <a href="#panel" data-tab="refund">환불</a>
+      <a href="#advisor" id="menu-advisor" hidden>도우미</a>
+    </nav>
+    <div class="account" id="account" hidden>
+      <span class="mode" id="mode"></span>
+      <span class="who"><b id="who"></b> 님</span>
+      <button class="link" id="logout">로그아웃</button>
+    </div>
+  </div>
+</header>
+
+<main class="page">
   <p class="note error" role="alert" id="boot-note"></p>
 
-  <section class="login" id="login" hidden>
-    <h2>로그인하고 시작하세요</h2>
+  <!-- 로그인 화면 -->
+  <section class="card login" id="login" hidden>
+    <h1>로그인하고 시작하세요</h1>
     <p>테스트 결제로 KRWS 발행 과정을 보여 주는 시연용 충전소입니다. 실제 돈은 나가지 않습니다.</p>
     <a class="button" id="login-button" href="/api/auth/login">로그인</a>
     <p class="sub" id="login-text"></p>
     <p class="note error" role="status" id="login-note"></p>
   </section>
 
-  <div id="app" hidden>
-    <div class="flow">
-      <p class="who"><span id="who"></span><button class="link" id="logout">로그아웃</button></p>
+  <div class="layout" id="app" hidden>
+    <h1 class="visually-hidden">KRWS 충전</h1>
 
-      <section class="balance">
-        <p class="label">시연용 지갑 KRWS 잔액</p>
-        <p class="big"><strong id="balance">-</strong> KRWS</p>
-        <p class="sub" id="wallet"></p>
+    <!-- 왼쪽: 내 자산과 체인 상태 -->
+    <div class="overview">
+      <section class="card asset">
+        <div class="asset-head"><h2 class="label">내 KRWS 잔액</h2><span class="chip" id="network"></span></div>
+        <p class="total"><strong id="balance">-</strong> KRWS</p>
+        <p class="sub" id="won"></p>
+        <p class="wallet" id="wallet"></p>
       </section>
 
-      <section>
-        <h2 id="amount-title">충전 금액</h2>
-        <div class="amounts" id="amounts" role="group" aria-labelledby="amount-title"></div>
-        <p class="sub">1원을 결제하면 1 KRWS가 발행됩니다.</p>
-        <div id="payment-method"></div>
-        <div id="agreement"></div>
-        <button id="pay" disabled>충전하기</button>
-        <p class="note" role="status" id="note"></p>
+      <section class="card">
+        <h2>체인 상태</h2>
+        <dl class="stats">
+          <div><dt>준비금</dt><dd id="stat-reserve">-</dd></div>
+          <div><dt>총 발행량 (KRWS)</dt><dd id="stat-supply">-</dd></div>
+          <div><dt>오늘 발행량 (KRWS)</dt><dd id="stat-today">-</dd></div>
+          <div><dt>시연용 지갑 KYC</dt><dd id="stat-kyc">-</dd></div>
+        </dl>
+        <p class="sub">감사인이 보고한 은행 잔고(준비금)보다 많이 발행할 수 없습니다. 하루 발행 한도는 1억이고, 본인 확인을 마친 지갑만 받을 수 있습니다.</p>
       </section>
 
-      <section>
-        <h2>충전 내역</h2>
-        <ul class="history" id="history"><li class="sub">불러오는 중</li></ul>
-        <button class="small" id="more" hidden>내역 더 보기</button>
+      <section class="card demo" id="demo" hidden>
+        <div class="demo-head"><h2>시연용 예외 만들기</h2><span class="sub" id="demo-state"></span>
+          <button class="small" id="demo-toggle" aria-expanded="false" aria-controls="demo-body">펼치기</button></div>
+        <div id="demo-body" hidden>
+        <p class="sub">예외 상황을 일부러 만듭니다. 아래 세 버튼은 체인에 실제 트랜잭션을 보내고, 다시 누를 때까지 모든 접속자에게 같은 상태로 남습니다.</p>
+        <ul class="switches">
+          <li>
+            <div><b>시연용 지갑 KYC</b><span id="kyc-state">-</span><span>해제하면 KRWS 발행 단계에서 거절됩니다.</span></div>
+            <button class="small" data-switch="kyc">-</button>
+          </li>
+          <li>
+            <div><b>준비금</b><span id="reserve-state">-</span><span>부족하게 보고하면 준비금 확인 단계에서 거절됩니다.</span></div>
+            <button class="small" data-switch="reserve">-</button>
+          </li>
+          <li>
+            <div><b>오늘 발행량</b><span id="limit-state">-</span><span>한도를 채우면 KRWS 발행 단계에서 거절됩니다.</span></div>
+            <button class="small" data-switch="limit">-</button>
+          </li>
+        </ul>
+        <label class="check"><input type="checkbox" id="tamper"> 금액 조작: 주문은 고른 금액으로 만들고 결제는 1,000원만 합니다</label>
+        <p class="note" role="status" id="demo-note"></p>
+        </div>
       </section>
 
-      <section id="advisor" hidden>
+      <section class="card" id="advisor" hidden>
         <h2>KRWS 도우미에게 묻기</h2>
         <p class="sub">스테이블코인의 원리, 이 충전소의 상태, 어떤 용도에 써도 될지 물어보세요. Claude가 답하며, 투자 조언이 아니라 학습용 설명입니다.</p>
         <div class="examples" id="examples">
@@ -65,25 +102,55 @@
       </section>
     </div>
 
-    <section class="demo" id="demo" hidden>
-      <h2>시연용 스위치</h2>
-      <p class="sub">예외 상황을 일부러 만듭니다. 아래 세 버튼은 체인에 실제 트랜잭션을 보내고, 다시 누를 때까지 모든 접속자에게 같은 상태로 남습니다.</p>
-      <ul class="switches">
-        <li>
-          <div><b>사용자 KYC</b><span id="kyc-state">-</span><span>해제하면 KRWS 발행 단계에서 거절됩니다.</span></div>
-          <button class="small" data-switch="kyc">-</button>
-        </li>
-        <li>
-          <div><b>준비금</b><span id="reserve-state">-</span><span>부족하게 보고하면 준비금 확인 단계에서 거절됩니다.</span></div>
-          <button class="small" data-switch="reserve">-</button>
-        </li>
-        <li>
-          <div><b>오늘 발행량</b><span id="limit-state">-</span><span>한도를 채우면 KRWS 발행 단계에서 거절됩니다.</span></div>
-          <button class="small" data-switch="limit">-</button>
-        </li>
-      </ul>
-      <label class="check"><input type="checkbox" id="tamper"> 금액 조작: 주문은 고른 금액으로 만들고 결제는 1,000원만 합니다</label>
-      <p class="note" role="status" id="demo-note"></p>
+    <!-- 오른쪽: 원화로 KRWS 충전 패널. 충전, 환불, 내역 탭 -->
+    <section class="card panel" id="panel" aria-labelledby="panel-title">
+      <div class="panel-head">
+        <h2 id="panel-title">원화로 KRWS 충전과 환불</h2>
+        <div class="tabs" role="tablist" aria-label="충전 패널">
+          <button role="tab" id="tab-charge" aria-controls="view-charge" aria-selected="true" data-tab="charge">충전</button>
+          <button role="tab" id="tab-refund" aria-controls="view-refund" aria-selected="false" data-tab="refund">환불</button>
+          <button role="tab" id="tab-history" aria-controls="view-history" aria-selected="false" data-tab="history">내역</button>
+        </div>
+      </div>
+
+      <div class="view" id="view-charge" role="tabpanel" aria-labelledby="tab-charge">
+        <p class="field-label">결제 수단</p>
+        <p class="readonly" id="method-text">확인 중</p>
+        <div id="payment-method"></div>
+
+        <div class="field-label">
+          <span id="amount-title">충전 금액</span>
+          <span class="sub">오늘 남은 발행 한도 <b id="left-today">-</b> KRWS</span>
+        </div>
+        <output class="amount-box" id="amount-box" aria-labelledby="amount-title"><b id="amount-value">-</b><span>원</span></output>
+        <div class="amounts" id="amounts" role="group" aria-labelledby="amount-title"></div>
+        <p class="receive" id="receive"></p>
+
+        <div id="agreement"></div>
+        <button id="pay" disabled>충전하기</button>
+        <p class="note" role="status" id="note"></p>
+
+        <ul class="guide">
+          <li>결제가 승인되면 준비금을 확인하고 KRWS를 발행합니다. 발행이 블록에 들어갈 때까지 10초 넘게 걸릴 수 있습니다.</li>
+          <li>결제는 됐는데 발행이 거절되면 결제를 자동으로 취소합니다.</li>
+          <li>같은 주문으로 두 번 발행되지 않습니다.</li>
+          <li>모든 접속자가 시연용 지갑 하나를 같이 씁니다. 실제 돈은 나가지 않습니다.</li>
+        </ul>
+      </div>
+
+      <div class="view" id="view-refund" role="tabpanel" aria-labelledby="tab-refund" hidden>
+        <ul class="guide">
+          <li>환불하면 KRWS를 먼저 소각하고, 소각이 블록에서 확인된 뒤 결제를 취소합니다.</li>
+          <li>KYC가 해제된 지갑은 KRWS를 소각할 수 없어서 환불도 되지 않습니다.</li>
+          <li>환불하기를 한 번 누르면 확인 버튼으로 바뀌고, 한 번 더 눌러야 소각이 시작됩니다.</li>
+        </ul>
+        <ul class="history" id="refund-list"></ul>
+      </div>
+
+      <div class="view" id="view-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+        <ul class="history" id="history"><li class="sub">불러오는 중</li></ul>
+        <button class="small" id="more" hidden>내역 더 보기</button>
+      </div>
     </section>
   </div>
 </main>

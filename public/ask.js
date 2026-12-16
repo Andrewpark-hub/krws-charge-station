@@ -34,12 +34,10 @@ async function ask(question) {
 }
 
 export function setupAdvisor(enabled) {
-  $('#advisor').hidden = false;
-  if (!enabled) {
-    $('#ask-form').hidden = $('#examples').hidden = true;
-    $('#ask-note').textContent = 'ANTHROPIC_API_KEY 를 넣기 전이라 도우미를 쓸 수 없습니다.';
-    return;
-  }
+  // 키가 없으면 도우미 카드와 위 메뉴의 도우미 링크를 아예 숨긴다
+  $('#advisor').hidden = !enabled;
+  $('#menu-advisor').hidden = !enabled;
+  if (!enabled) return;
   $('#ask-form').onsubmit = event => {
     event.preventDefault();
     ask($('#question').value);

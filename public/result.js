@@ -10,6 +10,11 @@ const items = [...$('#steps').children];
 let config;
 let shown = 0; // 화면에 결과를 그린 단계 수
 let waitingSince = 0; // 블록 확인을 기다리기 시작한 시각
+// 기다리는 동안 지난 초를 1초마다 고친다
+setInterval(() => {
+  const elapsed = document.querySelector('.elapsed');
+  if (elapsed && waitingSince) elapsed.textContent = Math.round((Date.now() - waitingSince) / 1000);
+}, 1000);
 
 // 한 단계의 모양(완료, 실패, 진행 중)과 설명을 바꾼다.
 function paint(index, state, text = '') {
@@ -38,7 +43,7 @@ async function show({ status: http, data }, running, pressed) {
     if (order.status === 'issuing') {
       waitingSince ||= Date.now();
       const seconds = Math.round((Date.now() - waitingSince) / 1000);
-      waiting = [`트랜잭션을 보냈습니다. 블록에 들어가기를 ${seconds}초째 기다리는 중입니다. `, txLink(order.issue_tx, config.chainId, true)];
+      waiting = [`트랜잭션을 보냈습니다. 블록 확인을 기다리는 중입니다 (`, Object.assign(document.createElement('span'), { className: 'elapsed', textContent: seconds }), '초 지남). ', txLink(order.issue_tx, config.chainId, true)];
     }
     paint(shown, 'now', waiting);
   }
@@ -59,7 +64,10 @@ async function show({ status: http, data }, running, pressed) {
     : busy && order.status !== 'failed' ? '충전하는 중입니다'
     : titles[order?.status] || '아직 끝나지 않았습니다';
 
-  if (refused) say($('#note'), '결제되지 않았습니다. 충전소로 돌아가서 다시 시도하세요.');
+  if (refused) {
+    say($('#note'), '결제되지 않았습니다. 충전소로 돌아가서 금액 조작을 끄고 다시 시도하세요.');
+    $('#summary-empty').textContent = '결제 승인에서 멈춰서 발행 트랜잭션을 보내지 않았습니다.';
+  }
   else if (busy) say($('#note'), '끝날 때까지 이 화면을 열어 두세요.');
   else if (working.includes(order?.status)) say($('#note'), (data.message || '') + ' 아직 끝나지 않았습니다. 충전 내역에서 이어서 확인할 수 있습니다.', true);
   else if (data.repeated && pressed && order.status === 'issued') say($('#note'), `이미 처리한 주문입니다. 다시 발행하지 않았습니다. 지금 잔액은 ${num((await get('/api/status')).balance)} KRWS입니다.`);
@@ -68,6 +76,10 @@ async function show({ status: http, data }, running, pressed) {
 
   if (order?.issue_tx) {
     $('#summary').hidden = false;
+    $('#summary-empty').hidden = true;
+    // 충전이 끝나면 늘어난 KRWS 를 크게 보여 준다
+    $('#gain').hidden = order.status !== 'issued' || order.balance_after === null;
+    $('#gain').textContent = `+${num(order.amount)} KRWS`;
     $('#before').textContent = num(order.balance_before) + ' KRWS';
     $('#after').textContent = order.balance_after === null ? '확인 중' : num(order.balance_after) + ' KRWS';
     $('#tx').replaceChildren(txLink(order.issue_tx, config.chainId, false));
@@ -88,7 +100,10 @@ async function run(pressed) {
 
 async function init() {
   // 로그인이 풀렸으면 충전소 첫 화면(로그인 화면)으로 보낸다.
-  if (!(await get('/api/me')).user) return location.replace('/');
+  const me = await get('/api/me');
+  if (!me.user) return location.replace('/');
+  $('#who').textContent = me.user.nickname;
+  $('#account').hidden = false;
   config = await get('/api/config');
   $('#mode').textContent = config.mode === 'mock' ? '모의 결제' : '토스 테스트 결제';
   $('#mode').hidden = false;
