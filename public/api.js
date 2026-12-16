@@ -38,7 +38,8 @@ export function arrowTabs(list) {
 
 // 안내 문구를 적는다. 오류일 때만 빨간색으로 보인다.
 export function say(node, text, error = false) {
-  node.textContent = text;
+  // 같은 글자면 다시 쓰지 않는다. 다시 쓰면 화면 낭독기가 같은 안내를 또 읽는다.
+  if (node.textContent !== text) node.textContent = text;
   node.classList.toggle('error', error);
 }
 

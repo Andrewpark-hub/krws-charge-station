@@ -26,7 +26,6 @@
   --color-edge: #727a88;
   --color-accent: #fb6f00;
   --color-accent-deep: #ff8f33;
-  --color-accent-wash: #2b1b0c;
   --color-accent-ink: #160d03;
   --color-up: #f5586b;
   --color-up-wash: #3b171d;
@@ -258,7 +257,7 @@ button.link:hover, a.link:hover { background: none; color: var(--color-ink); }
 .amount { min-height: 36px; padding: 0; border-radius: 0; background: var(--color-paper); color: var(--color-ink-2); font-size: var(--text-sm); white-space: nowrap; margin: -1px 0 0 -1px; }
 .amount:first-child { margin-left: 0; }
 .amount:hover { background: var(--color-paper-3); }
-.amount.on, .amount.on:hover { background: var(--color-accent-wash); color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-accent); position: relative; }
+.amount.on, .amount.on:hover { background: var(--color-paper-3); color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-accent); position: relative; }
 /* 붙어 있는 단추는 옆 단추가 포커스 테두리를 덮지 않게 포커스를 받은 것을 위로 올린다 */
 .amount:focus-visible, .units button:focus-visible { position: relative; z-index: 1; }
 /* 충전하기 버튼은 화면 아래쪽에 붙어 다닌다. 토스 결제위젯이 길게 들어와도 버튼이 첫 화면에 보인다 */
@@ -279,7 +278,7 @@ button.link:hover, a.link:hover { background: none; color: var(--color-ink); }
 .history { list-style: none; margin: 0; padding: 0; }
 .history > li { padding: var(--space-sm) 0; border-top: 1px solid var(--color-rule); }
 .history > li:first-child { border-top: 0; padding-top: 0; }
-.history .empty { color: var(--color-muted); font-size: var(--text-sm); padding: var(--space-lg) 0; text-align: center; background: var(--color-paper-2); }
+.history > li.empty { color: var(--color-muted); font-size: var(--text-sm); padding: var(--space-lg) var(--space-sm); text-align: center; background: var(--color-paper-2); }
 .row { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
 .row b { font-size: var(--text-lg); }
 .row .small { margin-left: auto; }
@@ -398,8 +397,9 @@ button.link:hover, a.link:hover { background: none; color: var(--color-ink); }
 .result .pane { padding: var(--space-lg) var(--space-md); }
 .title { font-size: var(--text-2xl); font-weight: 700; margin-bottom: var(--space-md); }
 .result .steps li { padding-left: var(--space-xl); }
-.result .steps li b { font-size: var(--text-lg); }
-.result .steps li p { font-size: var(--text-md); }
+.result .steps li b { font-size: var(--text-xl); }
+.result .steps li p { font-size: var(--text-lg); }
+.result .actions .small { justify-self: start; }
 .chain-title { margin: var(--space-lg) 0 var(--space-xs); color: var(--color-ink-2); }
 /* 늘어난 KRWS. 늘어난 숫자라서 오름 색(빨강)으로 쓴다 */
 .gain { margin: calc(-1 * var(--space-xs)) 0 var(--space-md); font-size: var(--text-3xl); font-weight: 700; color: var(--color-up); transform-origin: left center; animation: pop var(--dur-short) var(--ease-out); }
@@ -420,7 +420,8 @@ dl.summary dd.wide { margin-top: calc(-1 * var(--space-2xs)); font-family: var(-
 .partners svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: color var(--dur-short); }
 .partners li:hover { color: var(--color-ink); }
 .partners li:hover svg { color: var(--color-accent); }
-.credits { margin-top: var(--space-md); padding-top: var(--space-md); border-top: 1px solid var(--color-rule); display: grid; gap: var(--space-2xs); font-size: var(--text-xs); color: var(--color-muted); max-width: 90ch; }
+.credits { margin-top: var(--space-md); padding-top: var(--space-md); border-top: 1px solid var(--color-rule); display: grid; gap: var(--space-2xs); font-size: var(--text-xs); color: var(--color-muted); }
+.credits p { max-width: 75ch; }
 .credits a { color: var(--color-ink-2); }
 /* 글로 된 화면에서는 꼬리말도 본문과 같은 폭으로 맞춘다 */
 .foot.narrow { max-width: 880px; }

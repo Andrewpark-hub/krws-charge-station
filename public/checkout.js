@@ -85,20 +85,6 @@ async function init() {
     setupFeed(local);
   } catch {}
 
-  // 토스 결제위젯. 스크립트 주소와 함수 이름은 공식 문서에서 확인했다 (2026-12-16).
-  // https://docs.tosspayments.com/guides/v2/payment-widget/integration
-  if (!mock) {
-    await new Promise((resolve, reject) => {
-      document.head.append(el('script', { src: 'https://js.tosspayments.com/v2/standard', onload: resolve, onerror: reject }));
-    });
-    widgets = window.TossPayments(config.clientKey).widgets({ customerKey: window.TossPayments.ANONYMOUS });
-    await widgets.setAmount({ currency: 'KRW', value: amount });
-    await Promise.all([
-      widgets.renderPaymentMethods({ selector: '#payment-method', variantKey: 'DEFAULT' }),
-      widgets.renderAgreement({ selector: '#agreement', variantKey: 'AGREEMENT' })
-    ]);
-  }
-
   $('#pay').onclick = async () => {
     $('#pay').disabled = true;
     say($('#note'), '주문을 만드는 중입니다.');
@@ -122,10 +108,11 @@ async function init() {
       $('#pay').disabled = false;
     }
   };
-  $('#pay').disabled = false;
 
   // 시연용 스위치. 서버에 DEMO_KEY 가 있으면 주소에 ?demo=값 을 붙인 사람에게만 보인다.
-  $('#demo').hidden = config.demoLocked && !demoKey;
+  $('#demo').hidden = $('#menu-demo').hidden = config.demoLocked && !demoKey;
+  // 위 메뉴의 "예외" 를 누르면 시연용 예외 칸으로 내려가고, 접혀 있으면 펼친다
+  $('#menu-demo').onclick = () => { if ($('#demo-body').hidden) $('#demo-toggle').click(); };
   for (const button of document.querySelectorAll('[data-switch]')) button.onclick = () => flip(button.dataset.switch);
   $('#tamper').onchange = drawPay;
   // 시연용 예외 칸은 평소에 접어 둔다
@@ -142,29 +129,50 @@ async function init() {
   // 다른 사람이 같은 지갑으로 충전했을 수 있으니 화면으로 돌아올 때 잔액을 다시 읽는다.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadStatus(); });
   // 다른 사람이 스위치를 누르거나 충전하면 체인 상태가 바뀐다. 10초마다 다시 읽어서 경고와 숫자를 맞춘다.
-  // 결제를 진행하는 동안(버튼이 꺼져 있는 동안)에는 안내 문구를 덮어쓰지 않게 쉰다.
-  setInterval(() => { if (!document.hidden && !$('#pay').disabled) loadStatus(false).catch(() => {}); }, 10000);
+  setInterval(() => {
+    if (document.hidden) return;
+    loadStatus(false).catch(() => { $('#stat-block').textContent = '체인 상태를 다시 읽지 못했습니다. 아래 값은 조금 전 것입니다.'; });
+  }, 10000);
 
   await Promise.all([loadStatus(), loadOrders()]);
+
+  // 토스 결제위젯은 맨 마지막에 띄운다. 스크립트를 못 받아도 잔액, 내역, 환불은 이미 떠 있다.
+  // 스크립트 주소와 함수 이름은 공식 문서에서 확인했다 (2026-12-16).
+  // https://docs.tosspayments.com/guides/v2/payment-widget/integration
+  if (!mock) {
+    try {
+      await new Promise((resolve, reject) => {
+        document.head.append(el('script', { src: 'https://js.tosspayments.com/v2/standard', onload: resolve, onerror: reject }));
+      });
+      widgets = window.TossPayments(config.clientKey).widgets({ customerKey: window.TossPayments.ANONYMOUS });
+      await widgets.setAmount({ currency: 'KRW', value: amount });
+      await Promise.all([
+        widgets.renderPaymentMethods({ selector: '#payment-method', variantKey: 'DEFAULT' }),
+        widgets.renderAgreement({ selector: '#agreement', variantKey: 'AGREEMENT' })
+      ]);
+    } catch {
+      // 결제창이 없으면 충전은 할 수 없다. 버튼은 꺼 둔 채로 이유를 알린다.
+      return say($('#note'), '토스 결제창을 불러오지 못했습니다. 새로고침해 주세요. 환불과 내역은 그대로 쓸 수 있습니다.', true);
+    }
+  }
+  $('#pay').disabled = false;
 }
 
-// 결제 버튼 글자와 그 아래 안내. 지금 충전하면 거절될 상태면 미리 알려 준다.
+// 결제 버튼 글자와 금액 아래의 안내. 지금 충전하면 거절될 상태면 "받습니다" 대신 어느 단계에서 거절되는지 미리 알려 준다.
 function drawPay() {
   const tamper = $('#tamper').checked;
   $('#pay').textContent = tamper ? '1,000원만 결제하기' : `${num(amount)}원 충전하기`;
   $('#amount-box').classList.toggle('tampered', tamper);
-  $('#receive').textContent = tamper ? `금액 조작: 주문은 ${num(amount)}원, 실제 결제는 1,000원` : `${num(amount)}원 결제하면 ${num(amount)} KRWS를 받습니다`;
-  $('#receive').classList.toggle('error', tamper);
   // 스위치가 하나라도 켜져 있으면 접힌 시연 칸 제목 옆에 알려 준다
   if (status) $('#demo-state').textContent = tamper || !status.kyc || status.totalSupply + amount > status.reserve || status.issuedToday + amount > config.dailyLimit ? '켜진 예외가 있습니다' : '';
   let warning = '';
-  if (tamper) warning = '금액 조작이 켜져 있습니다. 결제 승인 단계에서 거절됩니다.';
+  if (tamper) warning = `금액 조작이 켜져 있습니다. 주문은 ${num(amount)}원인데 결제는 1,000원만 해서 결제 승인 단계에서 거절됩니다.`;
   else if (!status) warning = '';
   else if (!status.reserveFresh) warning = '감사인의 준비금 보고가 하루 넘게 지났습니다. 지금 충전하면 준비금 확인 단계에서 거절됩니다.';
   else if (status.totalSupply + amount > status.reserve) warning = '준비금이 부족하게 보고돼 있습니다. 지금 충전하면 준비금 확인 단계에서 거절됩니다.';
   else if (!status.kyc) warning = 'KYC가 해제돼 있습니다. 지금 충전하면 KRWS 발행 단계에서 거절됩니다.';
   else if (status.issuedToday + amount > config.dailyLimit) warning = '오늘 발행 한도가 찼습니다. 지금 충전하면 KRWS 발행 단계에서 거절됩니다.';
-  say($('#note'), warning, true);
+  say($('#receive'), warning || `${num(amount)}원 결제하면 ${num(amount)} KRWS를 받습니다`, Boolean(warning));
 }
 
 // 잔액과 체인 상태. fresh 가 참이면 서버가 체인을 새로 읽고, 거짓이면 서버가 5초 동안 기억해 둔 값을 받는다.
@@ -173,7 +181,8 @@ async function loadStatus(fresh = true) {
   status = await get('/api/status' + (fresh ? '?fresh=1' : ''));
   const full = status.issuedToday >= config.dailyLimit;
   const normal = status.reserveFresh && status.reserve === config.normalReserve;
-  $('#balance').textContent = num(status.balance);
+  // 값이 같으면 다시 쓰지 않는다. 화면 낭독기가 10초마다 같은 잔액을 다시 읽지 않게 하려는 것이다.
+  if (before !== status.balance) $('#balance').textContent = num(status.balance);
   // 잔액이 바뀌었으면 숫자 바탕을 잠깐 물들여서 알린다
   if (before !== undefined && before !== status.balance) {
     $('#balance').classList.remove('changed');
@@ -194,7 +203,7 @@ async function loadStatus(fresh = true) {
   $('#stat-today').parentElement.classList.toggle('warn', limitFull);
   $('#stat-kyc').parentElement.classList.toggle('warn', !status.kyc);
   $('#stat-kyc').parentElement.classList.toggle('good', status.kyc);
-  $('#stat-block').textContent = '블록 ' + num(status.block);
+  $('#stat-block').textContent = `블록 ${num(status.block)}, ${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul' })} 확인`;
   $('#left-today').textContent = num(Math.max(0, config.dailyLimit - status.issuedToday));
   $('#kyc-state').textContent = status.kyc ? '등록됨' : '해제됨';
   $('[data-switch=kyc]').textContent = status.kyc ? 'KYC 해제' : 'KYC 다시 등록';

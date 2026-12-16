@@ -2,7 +2,7 @@
 import { post, say } from './api.js';
 
 const $ = selector => document.querySelector(selector);
-const day = text => new Date(text).toLocaleString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const day = text => new Date(text).toLocaleString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
 
 async function init() {
   // 로그인이 풀렸으면 로그인 입구로 보낸다

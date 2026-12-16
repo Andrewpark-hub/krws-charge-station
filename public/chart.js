@@ -47,7 +47,7 @@ function makeChart() {
     },
     grid: { vertLines: { color: color('rule') }, horzLines: { color: color('rule') } },
     rightPriceScale: { borderColor: color('rule') },
-    timeScale: { borderColor: color('rule'), timeVisible: unit !== 'day' || market === 'KRWS', secondsVisible: false, rightOffset: 2 },
+    timeScale: { borderColor: color('rule'), timeVisible: unit !== 'day' || market === 'KRWS', secondsVisible: false, rightOffset: 2, allowBoldLabels: false },
     localization: { locale: 'ko-KR', priceFormatter: price => Math.round(price).toLocaleString('ko-KR') },
     // 차트 위에서 휠을 굴리거나 손가락으로 위아래로 밀면 차트가 아니라 페이지가 움직이게 한다.
     // 차트는 좌우로 끌어서 옮기고, 두 손가락이나 아래 시간 축을 끌어서 넓히고 좁힌다.
@@ -105,7 +105,8 @@ function drawSupply() {
     : { time: point.time, position: 'aboveBar', shape: 'arrowDown', color: color('down') }),
     // 화살표 크기만큼 세로축을 넓히지 않게 한다. 넓히면 0 아래에 음수 눈금이 생긴다. 위쪽은 여백을 넉넉히 줘서 화살표가 잘리지 않는다.
     { autoScale: false });
-  chart.timeScale().fitContent();
+  // 전체가 한눈에 들어오게 맞추되 양옆에 점 두 개만큼 여백을 둔다. 여백이 없으면 첫 시각 글자가 잘린다.
+  chart.timeScale().setVisibleLogicalRange({ from: -2, to: points.length + 3 });
 }
 
 // 이미 그려 둔 차트에 새로 받은 캔들을 반영한다. 마지막 봉을 고치고 새로 생긴 봉을 붙인다.
