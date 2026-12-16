@@ -215,8 +215,15 @@ async function flip(name) {
   const { status: http, data } = await post('/api/demo', { name, key: demoKey });
   if (http === 200) {
     say($('#demo-note'), '블록에 들어가기를 기다리는 중입니다.');
-    for (let round = 0; round < 40 && !(await get('/api/tx/' + data.hash)).done; round++) await sleep(3000);
-    say($('#demo-note'), '체인 상태를 바꿨습니다.');
+    let tx = { done: false };
+    for (let round = 0; round < 40 && !tx.done; round++) {
+      if (round) await sleep(3000);
+      try { tx = await get('/api/tx/' + data.hash); } catch {} // 잠깐의 오류는 다시 묻는다
+    }
+    // 블록에 들어갔어도 체인에서 실패한 트랜잭션이면 상태가 그대로다. 성공으로 알리지 않는다.
+    if (!tx.done) say($('#demo-note'), '아직 블록에 들어가지 않았습니다. 조금 뒤 새로고침해서 체인 상태를 확인하세요.', true);
+    else if (!tx.ok) say($('#demo-note'), '트랜잭션이 체인에서 실패했습니다. 체인 상태는 바뀌지 않았습니다.', true);
+    else say($('#demo-note'), '체인 상태를 바꿨습니다.');
   } else {
     say($('#demo-note'), data.message, true);
   }

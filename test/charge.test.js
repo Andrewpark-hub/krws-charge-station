@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, charge, flip, fakeToss, tossKeys } from './helper.js';
+import { ethers } from 'ethers';
+import { startApp, charge, flip, waitTx, fakeToss, tossKeys } from './helper.js';
+import { RESERVE } from '../chain.js';
 
 test('1만 원을 결제하면 KRWS 1만 개가 발행되고, 요청 한 번에 한 단계씩 진행된다', async t => {
   const { api, status, chain } = await startApp(t);
@@ -72,6 +74,23 @@ for (const [name, code, step] of [['kyc', 'NOT_VERIFIED', 'KRWS 발행'], ['rese
     assert.equal((await charge(api, 'toss-test')).order.status, 'issued');
   });
 }
+
+test('스위치 트랜잭션이 체인에서 실패하면 /api/tx 가 실패로 알려 준다', async t => {
+  // 서버의 감사인 키를 감사인이 아닌 지갑의 키로 바꾼다. 이 지갑이 보낸 준비금 보고는 컨트랙트가 거절한다(ONLY_AUDITOR).
+  const stranger = ethers.Wallet.createRandom();
+  const { api, chain, status } = await startApp(t, { env: { AUDITOR_PRIVATE_KEY: stranger.privateKey } });
+  await chain.provider.send('anvil_setBalance', [stranger.address, ethers.toBeHex(ethers.parseEther('1'))]);
+  // 준비금 스위치는 가스 한도를 정해서 보내므로 거절될 트랜잭션도 블록에 들어간다. 영수증은 생기지만 status 가 0 이다.
+  const { data } = await api('/api/demo', { name: 'reserve' });
+  assert.deepEqual(await waitTx(api, data.hash), { done: true, ok: false });
+  assert.equal((await chain.provider.getTransactionReceipt(data.hash)).status, 0);
+  assert.equal((await status()).reserve, RESERVE);
+  await assert.rejects(flip(api, 'reserve'), /체인에서 실패/);
+  // 성공한 트랜잭션은 ok 가 true 이고, 없는 해시는 아직 블록에 안 들어간 것으로 답한다.
+  const kyc = await api('/api/demo', { name: 'kyc' });
+  assert.deepEqual(await waitTx(api, kyc.data.hash), { done: true, ok: true });
+  assert.deepEqual((await api('/api/tx/0x' + '0'.repeat(64))).data, { done: false, ok: false });
+});
 
 test('발행 실패 뒤 결제 취소까지 실패하면 failed 로 남고, 다시 요청하면 취소만 다시 한다', async t => {
   const toss = fakeToss();

@@ -92,11 +92,22 @@ export async function refund(api, orderId) {
   const replies = await follow(api, '/api/refund', { orderId }, refunding);
   return { replies, last: replies.at(-1), order: replies.at(-1).data.order };
 }
-// 시연용 스위치를 누르고, 화면이 하는 것처럼 트랜잭션이 블록에 들어갈 때까지 기다린다.
+// 화면이 하는 것처럼, 트랜잭션이 블록에 들어갈 때까지 /api/tx 에 다시 묻고 마지막 답을 돌려준다.
+export async function waitTx(api, hash) {
+  let tx = (await api('/api/tx/' + hash)).data;
+  while (!tx.done) {
+    await sleep(10);
+    tx = (await api('/api/tx/' + hash)).data;
+  }
+  return tx;
+}
+// 시연용 스위치를 누르고 트랜잭션이 블록에 들어갈 때까지 기다린다.
+// 블록에 들어갔어도 체인에서 실패했으면 스위치가 안 눌린 것이라 오류를 낸다.
 export async function flip(api, name) {
   const reply = await api('/api/demo', { name });
   if (reply.status !== 200) throw new Error(reply.data.message);
-  while (!(await api('/api/tx/' + reply.data.hash)).data.done) await sleep(10);
+  const tx = await waitTx(api, reply.data.hash);
+  if (!tx.ok) throw new Error('스위치 트랜잭션이 체인에서 실패했습니다.');
 }
 
 // 가짜 토스 서버. 승인과 취소 요청을 순서대로 적어 둔다.

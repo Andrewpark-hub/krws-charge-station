@@ -81,6 +81,8 @@ export async function prepareChain(env, log = () => {}) {
   if (short.user > 0n) await done(`사용자에게 가스비 ${eth(gift(short.user))}`, issuer.sendTransaction({ to: user.address, value: gift(short.user) }));
 
   // 4. 감사인이 준비금을 보고한다. 보고는 하루만 유효해서 다시 돌릴 때마다 새로 한다.
-  await done(`준비금 보고 ${RESERVE.toLocaleString('ko-KR')}원`, krws.connect(auditor).reportReserve(RESERVE));
+  //    가스 한도는 추정에 맡기지 않고 정해서 보낸다. 추정한 순간과 블록에 들어간 순간의 초가 다르면
+  //    추정값이 2,800 가스 모자라서 실패할 수 있다(chain.js 의 REPORT_GAS 설명 참고).
+  await done(`준비금 보고 ${RESERVE.toLocaleString('ko-KR')}원`, krws.connect(auditor).reportReserve(RESERVE, { gasLimit: GAS.report }));
   return address;
 }
