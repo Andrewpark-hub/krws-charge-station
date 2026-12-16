@@ -7,12 +7,12 @@
 <meta name="theme-color" content="#14171c">
 <meta name="description" content="정언빗나무가 어떤 개인정보를 왜 받고 어떻게 다루는지 적은 문서입니다.">
 <title>개인정보 처리방침, 정언빗나무</title>
-<link rel="icon" type="image/png" href="/logo.png">
+<link rel="icon" type="image/png" href="logo.png">
 <link rel="stylesheet" href="style.css">
 
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="/index.html"><img src="/logo.png" width="28" height="28" alt="">정언빗나무</a>
+    <a class="brand" href="/index.html"><img src="logo.png" width="28" height="28" alt="">정언빗나무</a>
     <nav class="menu keep" aria-label="주 메뉴">
       <a href="/index.html">충전소로</a>
     </nav>
@@ -29,10 +29,10 @@
     <table>
       <thead><tr><th scope="col">누구의 정보</th><th scope="col">항목</th><th scope="col">목적</th></tr></thead>
       <tbody>
-        <tr><th scope="row">아이디로 가입한 회원</th><td>아이디, 비밀번호, 닉네임, 복구 코드, 가입한 때와 동의한 때</td><td>회원 가입과 로그인, 내 충전 내역 보여 주기, 비밀번호 다시 정하기</td></tr>
-        <tr><th scope="row">카카오로 로그인한 사람</th><td>카카오 회원번호, 닉네임</td><td>로그인, 내 충전 내역 구분하기</td></tr>
-        <tr><th scope="row">충전한 사람</th><td>주문번호, 금액, 주문한 때, 토스 결제 키, 발행과 소각 트랜잭션 해시</td><td>충전과 환불 처리, 내역 보여 주기</td></tr>
-        <tr><th scope="row">도우미에게 질문한 사람</th><td>질문한 때</td><td>한 사람이 하루에 물을 수 있는 횟수 세기</td></tr>
+        <tr><th scope="row">아이디로 가입한 회원</th><td data-label="항목">아이디, 비밀번호, 닉네임, 복구 코드, 가입한 때와 동의한 때</td><td data-label="목적">회원 가입과 로그인, 내 충전 내역 보여 주기, 비밀번호 다시 정하기</td></tr>
+        <tr><th scope="row">카카오로 로그인한 사람</th><td data-label="항목">카카오 회원번호, 닉네임</td><td data-label="목적">로그인, 내 충전 내역 구분하기</td></tr>
+        <tr><th scope="row">충전한 사람</th><td data-label="항목">주문번호, 금액, 주문한 때, 토스 결제 키, 발행과 소각 트랜잭션 해시</td><td data-label="목적">충전과 환불 처리, 내역 보여 주기</td></tr>
+        <tr><th scope="row">도우미에게 질문한 사람</th><td data-label="항목">질문한 때</td><td data-label="목적">한 사람이 하루에 물을 수 있는 횟수 세기</td></tr>
       </tbody>
     </table>
     <p>이메일, 전화번호, 이름, 주민등록번호는 받지 않습니다. 비밀번호와 복구 코드는 되찾을 수 없게 바꾼 값만 저장합니다. 카카오 닉네임은 DB에 저장하지 않고 로그인 쿠키에만 담습니다. 카카오 회원번호와 닉네임은 카카오 로그인 화면에서 동의한 뒤 카카오에서 받습니다.</p>
@@ -65,9 +65,9 @@
     <table>
       <thead><tr><th scope="col">받는 곳과 연락처</th><th scope="col">맡기는 일</th><th scope="col">나라</th><th scope="col">옮기는 항목</th><th scope="col">때와 방법</th><th scope="col">두는 기간</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Vercel Inc.<br>privacy@vercel.com</th><td>웹 서버 운영</td><td>미국</td><td>이 화면에 입력하는 내용 전부(아이디, 비밀번호, 닉네임, 카카오 회원번호, 주문 내용)</td><td>화면을 쓸 때마다 암호화된 통신(HTTPS)으로</td><td>처리하는 동안만. 저장은 아래 DB에 합니다</td></tr>
-        <tr><th scope="row">Neon을 운영하는 Databricks Inc.<br>privacy@databricks.com</th><td>DB 보관</td><td id="db-country">미국</td><td>1번 표의 항목 전부. 비밀번호와 복구 코드는 되찾을 수 없게 바꾼 값</td><td>가입, 로그인, 충전할 때 암호화된 통신으로</td><td>탈퇴할 때까지</td></tr>
-        <tr><th scope="row">Anthropic PBC<br>privacy@anthropic.com</th><td>KRWS 도우미의 답변 만들기</td><td>미국</td><td>도우미에게 쓴 질문과 그 대화. 아이디나 회원번호는 보내지 않습니다</td><td>질문할 때마다 암호화된 통신으로</td><td>Anthropic이 정한 기간</td></tr>
+        <tr><th scope="row">Vercel Inc.<br>privacy@vercel.com</th><td data-label="맡기는 일">웹 서버 운영</td><td data-label="나라">미국</td><td data-label="옮기는 항목">이 화면에 입력하는 내용 전부(아이디, 비밀번호, 닉네임, 카카오 회원번호, 주문 내용)</td><td data-label="때와 방법">화면을 쓸 때마다 암호화된 통신(HTTPS)으로</td><td data-label="두는 기간">처리하는 동안만. 저장은 아래 DB에 합니다</td></tr>
+        <tr><th scope="row">Neon을 운영하는 Databricks Inc.<br>privacy@databricks.com</th><td data-label="맡기는 일">DB 보관</td><td data-label="나라" id="db-country">미국</td><td data-label="옮기는 항목">1번 표의 항목 전부. 비밀번호와 복구 코드는 되찾을 수 없게 바꾼 값</td><td data-label="때와 방법">가입, 로그인, 충전할 때 암호화된 통신으로</td><td data-label="두는 기간">탈퇴할 때까지</td></tr>
+        <tr><th scope="row">Anthropic PBC<br>privacy@anthropic.com</th><td data-label="맡기는 일">KRWS 도우미의 답변 만들기</td><td data-label="나라">미국</td><td data-label="옮기는 항목">도우미에게 쓴 질문과 그 대화. 아이디나 회원번호는 보내지 않습니다</td><td data-label="때와 방법">질문할 때마다 암호화된 통신으로</td><td data-label="두는 기간">Anthropic이 정한 기간</td></tr>
       </tbody>
     </table>
     <p>나라 밖으로 옮기는 데 동의하지 않으려면 회원가입 화면에서 그 칸을 비워 두면 됩니다. 그러면 아이디로 가입할 수 없습니다. 도우미에게는 개인정보를 쓰지 않는 것이 좋습니다.</p>
@@ -112,7 +112,7 @@
   </section>
 </main>
 
-<footer class="foot">
+<footer class="foot narrow">
   <div class="credits">
     <p><a href="/privacy.html"><b>개인정보 처리방침</b></a> <a href="/terms.html">이용약관</a></p>
     <p>정언빗나무는 수업 실습으로 만든 시연용 화면이고 실제 거래소가 아닙니다.</p>

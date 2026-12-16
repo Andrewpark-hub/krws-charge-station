@@ -15,6 +15,7 @@ const messages = {
   id: '아이디는 영문 소문자, 숫자, 밑줄(_)로 4자에서 20자까지 쓸 수 있습니다.',
   password: '비밀번호는 영문과 숫자를 섞어 10자 이상으로 정하세요. 아이디와 같으면 안 됩니다.',
   nickname: '닉네임은 1자에서 12자까지 쓸 수 있습니다.',
+  taken: '이미 쓰고 있는 아이디입니다.',
   // 아이디가 없는 것인지 비밀번호가 틀린 것인지는 알려 주지 않는다
   wrong: '아이디 또는 비밀번호가 맞지 않습니다.',
   wrongCode: '아이디 또는 복구 코드가 맞지 않습니다.',
@@ -38,6 +39,8 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, place })
     if (!idRule.test(loginId)) return stop(res, 400, messages.id);
     if (!goodPassword(password, loginId)) return stop(res, 400, messages.password);
     if (nickname.length < 1 || nickname.length > 12) return stop(res, 400, messages.nickname);
+    // 비밀번호를 바꾸는 계산은 무겁다. 이미 있는 아이디면 그 계산을 하기 전에 거절한다.
+    if (await users.find(loginId)) return stop(res, 409, messages.taken);
     // 공개 주소라서 한 시간에 30명까지만 가입을 받는다
     if (await users.recentCount() >= 30) return stop(res, 429, '지금은 가입이 많습니다. 한 시간쯤 뒤에 다시 시도하세요.');
     const recoveryCode = newRecoveryCode();
@@ -45,7 +48,8 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, place })
       userId: 'u_' + randomBytes(12).toString('hex'), loginId, nickname,
       passwordHash: await hashSecret(password), recoveryHash: await hashSecret(plainCode(recoveryCode)),
     });
-    if (!user) return stop(res, 409, '이미 쓰고 있는 아이디입니다.');
+    // 두 사람이 같은 아이디로 동시에 가입하면 나중 사람은 여기서 걸린다
+    if (!user) return stop(res, 409, messages.taken);
     signIn(res, { id: user.user_id, nickname });
     // 복구 코드는 이때 한 번만 알려 준다. 서버에는 되찾을 수 없는 값으로만 남는다.
     res.status(201).json({ nickname, recoveryCode });
@@ -114,11 +118,25 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, place })
     res.json({});
   });
 
+  // 복구 코드 새로 받기. 가입할 때 적어 두지 못했거나 잃어버렸을 때 쓴다. 예전 코드는 못 쓰게 된다.
+  router.post('/account/recovery', async (req, res) => {
+    const me = userOf(req);
+    if (!me) return stop(res, 401, messages.login);
+    const user = await users.findById(me.id);
+    if (!user) return stop(res, 400, '아이디로 가입한 회원만 복구 코드를 받을 수 있습니다.');
+    if (typeof req.body?.password !== 'string' || !await checkSecret(req.body.password, user.password_hash)) return stop(res, 401, '비밀번호가 맞지 않습니다.');
+    const recoveryCode = newRecoveryCode();
+    await users.setPassword(user.user_id, user.password_hash, await hashSecret(plainCode(recoveryCode)));
+    res.json({ recoveryCode });
+  });
+
   // 탈퇴. 회원 줄을 지우고, 주문에 적힌 회원 번호를 지워서 누구의 주문이었는지 알 수 없게 한다.
   // 카카오로 들어온 사람은 회원 줄이 없으므로 주문의 카카오 회원번호만 지운다.
   router.post('/account/leave', async (req, res) => {
     const me = userOf(req);
     if (!me) return stop(res, 401, messages.login);
+    // 모의 로그인은 모든 사람이 같은 사용자라서 한 사람이 지우면 모두의 내역이 지워진다. 그래서 막는다.
+    if (me.id === 'mock') return stop(res, 400, '모의 로그인은 탈퇴할 수 없습니다.');
     const user = await users.findById(me.id);
     if (user && !(typeof req.body?.password === 'string' && await checkSecret(req.body.password, user.password_hash))) return stop(res, 401, '비밀번호가 맞지 않습니다.');
     await orders.forget(me.id);

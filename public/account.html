@@ -7,12 +7,12 @@
 <meta name="theme-color" content="#14171c">
 <meta name="description" content="정언빗나무에 저장된 내 정보를 보고 비밀번호를 바꾸거나 탈퇴하는 화면입니다.">
 <title>내 정보, 정언빗나무</title>
-<link rel="icon" type="image/png" href="/logo.png">
+<link rel="icon" type="image/png" href="logo.png">
 <link rel="stylesheet" href="style.css">
 
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="/index.html"><img src="/logo.png" width="28" height="28" alt="">정언빗나무</a>
+    <a class="brand" href="/index.html"><img src="logo.png" width="28" height="28" alt="">정언빗나무</a>
     <nav class="menu keep" aria-label="주 메뉴">
       <a href="/index.html">충전소로</a>
     </nav>
@@ -54,7 +54,20 @@
     </form>
   </section>
 
-  <section aria-labelledby="leave-title">
+  <!-- 아이디로 가입한 사람에게만 보인다 -->
+  <section aria-labelledby="recovery-title" id="recovery-section" hidden>
+    <h2 id="recovery-title">복구 코드 새로 받기</h2>
+    <p class="sub">복구 코드를 적어 두지 못했거나 잃어버렸을 때 새로 받습니다. 새 코드를 받으면 예전 코드는 쓸 수 없습니다.</p>
+    <form class="fields" id="recovery-form">
+      <label for="recovery-password">비밀번호</label>
+      <input id="recovery-password" name="password" type="password" autocomplete="current-password" maxlength="72" required>
+      <button>복구 코드 새로 받기</button>
+      <output id="recovery-code" hidden></output>
+      <p class="note" role="status" id="recovery-note"></p>
+    </form>
+  </section>
+
+  <section aria-labelledby="leave-title" id="leave-section">
     <h2 id="leave-title">탈퇴</h2>
     <p class="sub">탈퇴하면 저장된 회원 정보를 바로 지우고, 충전 내역에서 내 회원 번호를 지워서 누구의 내역이었는지 알 수 없게 합니다. 지운 뒤에는 되돌릴 수 없고, 환불하지 않은 충전도 더는 환불할 수 없습니다.</p>
     <form class="fields" id="leave-form">
@@ -69,7 +82,7 @@
   </section>
 </main>
 
-<footer class="foot">
+<footer class="foot narrow">
   <div class="credits">
     <p><a href="/privacy.html"><b>개인정보 처리방침</b></a> <a href="/terms.html">이용약관</a></p>
     <p>정언빗나무는 수업 실습으로 만든 시연용 화면이고 실제 거래소가 아닙니다.</p>

@@ -65,10 +65,10 @@ test('차트 캔들: 빗썸 호출이 실패하거나 응답 모양이 다르면
   assert.equal((await readCandles(fakeBithumb().fetch, 'KRW-BTC', '1')).length, 2);
 });
 
-test('최근 충전: 시각, 금액, 상태만 보여 주고, 발행과 소각을 더한 누적 발행량과 도착 시간을 준다', async t => {
+test('최근 충전과 환불: 시각과 금액만 보여 주고, 발행과 소각을 더한 누적 발행량과 도착 시간을 준다', async t => {
   const { api, client } = await startApp(t);
   const empty = (await api('/api/activity')).data;
-  assert.deepEqual([empty.recent, empty.supply, empty.arrival], [[], [], { seconds: null, count: 0 }]);
+  assert.deepEqual([empty.supply, empty.arrival], [[], { seconds: null, count: 0 }]);
   assert.ok(Math.abs(empty.now - Date.now()) < 5000, '서버 시각을 같이 준다');
 
   const first = await charge(api);
@@ -79,19 +79,17 @@ test('최근 충전: 시각, 금액, 상태만 보여 주고, 발행과 소각�
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   t.mock.timers.tick(5001);
   const after = (await other('/api/activity')).data;
-  assert.deepEqual(after.recent.map(order => [order.amount, order.status]), [[30000, 'issued'], [10000, 'issued']]);
+  assert.deepEqual(after.supply.map(point => [point.amount, point.total]), [[10000, 10000], [30000, 40000]]);
   // 주문번호나 주문한 사람은 들어 있지 않다
-  assert.deepEqual(Object.keys(after.recent[0]).sort(), ['amount', 'created_at', 'status']);
-  assert.deepEqual(after.supply.map(point => point.total), [10000, 40000]);
+  assert.deepEqual(Object.keys(after.supply[0]).sort(), ['amount', 'at', 'total']);
   assert.equal(after.arrival.count, 2);
   assert.ok(after.arrival.seconds >= 0 && after.arrival.seconds < 10);
 
-  // 환불해서 소각이 확인되면 누적 발행량이 그만큼 줄어든다
+  // 환불해서 소각이 확인되면 그 시각에 줄어든 줄이 하나 더 생긴다
   assert.equal((await refund(api, first.orderId)).order.status, 'refunded');
   t.mock.timers.tick(5001);
   const last = (await api('/api/activity')).data;
-  assert.deepEqual(last.supply.map(point => point.total), [10000, 40000, 30000]);
-  assert.deepEqual(last.recent.map(order => order.status), ['issued', 'refunded']);
+  assert.deepEqual(last.supply.map(point => [point.amount, point.total]), [[10000, 10000], [30000, 40000], [-10000, 30000]]);
   assert.equal(second.order.status, 'issued');
   // 로그인하지 않은 사람에게는 주지 않는다
   assert.equal((await client()('/api/activity')).status, 401);

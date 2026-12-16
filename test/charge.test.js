@@ -17,6 +17,18 @@ test('1만 원을 결제하면 KRWS 1만 개가 발행되고, 요청 한 번에 
   assert.equal((await api('/api/orders')).data.orders.length, 1);
 });
 
+test('체인 상태: 화면이 10초마다 묻는 값은 5초 동안 기억해 둔 것이고, fresh 를 붙이면 새로 읽는다', async t => {
+  const { api } = await startApp(t);
+  // 시계를 세워 두고, 충전하기 전의 상태를 한 번 읽어서 기억하게 한다
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  assert.equal((await api('/api/status')).data.balance, 0);
+  await charge(api);
+  assert.equal((await api('/api/status')).data.balance, 0);
+  assert.equal((await api('/api/status?fresh=1')).data.balance, 10000);
+  t.mock.timers.tick(5001);
+  assert.equal((await api('/api/status')).data.balance, 10000);
+});
+
 test('금액 조작: 결제 금액이 주문 금액과 다르면 승인 요청도 발행도 하지 않는다', async t => {
   const toss = fakeToss();
   const { api, status } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });

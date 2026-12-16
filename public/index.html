@@ -9,22 +9,26 @@
 <meta property="og:title" content="KRWS 원화 충전, 정언빗나무">
 <meta property="og:image" content="https://krws-charge-station.vercel.app/logo-full.png">
 <title>KRWS 원화 충전, 정언빗나무</title>
-<link rel="icon" type="image/png" href="/logo.png">
+<link rel="icon" type="image/png" href="logo.png">
 <link rel="stylesheet" href="style.css">
+
+<!-- 키보드로 쓰는 사람이 메뉴와 코인 목록을 건너뛰고 바로 충전 패널로 가는 링크. 포커스를 받을 때만 보인다 -->
+<a class="skip" id="skip" href="#panel" hidden>충전 패널로 건너뛰기</a>
 
 <!-- 위 내비게이션. 로그인 전에는 로고만 보인다 -->
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="/index.html"><img src="/logo.png" width="28" height="28" alt="">정언빗나무</a>
+    <a class="brand" href="/index.html"><img src="logo.png" width="28" height="28" alt="">정언빗나무</a>
     <nav class="menu" id="menu" aria-label="주 메뉴" hidden>
       <a href="#panel" data-tab="charge">충전</a>
-      <a href="#panel" data-tab="history">내역</a>
       <a href="#panel" data-tab="refund">환불</a>
+      <a href="#panel" data-tab="history">내역</a>
       <a href="#advisor" id="menu-advisor" hidden>도우미</a>
     </nav>
     <div class="account" id="account" hidden>
       <span class="mode" id="mode"></span>
-      <a class="who" href="/account.html"><b id="who"></b> 님</a>
+      <span class="who"><b id="who"></b> 님</span>
+      <a class="link" href="/account.html">내 정보</a>
       <button class="link" id="logout">로그아웃</button>
     </div>
   </div>
@@ -39,16 +43,18 @@
 
 <main class="page">
   <p class="note error" role="alert" id="boot-note"></p>
+  <!-- 서버가 답하기 전까지 보이는 문구 -->
+  <p class="loading" id="loading">불러오는 중입니다.</p>
 
   <!-- 로그인 입구. 로그인하지 않은 사람에게는 이 화면만 보인다 -->
   <section class="gate" id="login" hidden>
     <div class="gate-brand">
-      <img src="/logo.png" width="88" height="88" alt="">
+      <img src="logo.png" width="88" height="88" alt="">
       <p class="gate-name">정언빗나무</p>
       <h1>로그인하고 시작하세요</h1>
       <p>테스트 결제로 KRWS 발행 과정을 보여 주는 시연용 충전소입니다. 실제 돈은 나가지 않습니다.</p>
       <dl class="info">
-        <div><dt>결제</dt><dd>토스페이먼츠 테스트 결제</dd></div>
+        <div><dt>결제</dt><dd>테스트 결제, 실제 돈은 나가지 않음</dd></div>
         <div><dt>발행</dt><dd>Sepolia 테스트넷의 KRWS</dd></div>
         <div><dt>충전 비율</dt><dd>1원에 1 KRWS</dd></div>
       </dl>
@@ -56,13 +62,14 @@
 
     <div class="gate-card">
       <div class="tabs" role="tablist" aria-label="로그인과 회원가입">
-        <button role="tab" id="gate-signin" aria-controls="signin-form" aria-selected="true" data-gate="signin">로그인</button>
-        <button role="tab" id="gate-signup" aria-controls="signup-form" aria-selected="false" data-gate="signup">회원가입</button>
-        <button role="tab" id="gate-reset" aria-controls="reset-form" aria-selected="false" data-gate="reset">비밀번호 찾기</button>
+        <button role="tab" id="gate-signin" aria-controls="signin-panel" aria-selected="true" data-gate="signin">로그인</button>
+        <button role="tab" id="gate-signup" aria-controls="signup-panel" aria-selected="false" data-gate="signup">회원가입</button>
+        <button role="tab" id="gate-reset" aria-controls="reset-panel" aria-selected="false" data-gate="reset">비밀번호 찾기</button>
       </div>
 
       <!-- 로그인: 아이디와 비밀번호, 또는 카카오 -->
-      <form class="fields" id="signin-form" role="tabpanel" aria-labelledby="gate-signin">
+      <div id="signin-panel" role="tabpanel" aria-labelledby="gate-signin">
+      <form class="fields" id="signin-form">
         <label for="signin-id">아이디</label>
         <input id="signin-id" name="loginId" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required>
         <label for="signin-password">비밀번호</label>
@@ -74,14 +81,16 @@
         <p class="sub" id="login-text"></p>
         <p class="note error" role="status" id="login-note"></p>
       </form>
+      </div>
 
       <!-- 회원가입. 받는 것은 아이디, 비밀번호, 닉네임뿐이다 -->
-      <form class="fields" id="signup-form" role="tabpanel" aria-labelledby="gate-signup" hidden>
+      <div id="signup-panel" role="tabpanel" aria-labelledby="gate-signup" hidden>
+      <form class="fields" id="signup-form">
         <label for="signup-id">아이디</label>
-        <input id="signup-id" name="loginId" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required aria-describedby="signup-id-hint">
+        <input id="signup-id" name="loginId" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="4" maxlength="20" pattern="[A-Za-z0-9_]{4,20}" required aria-describedby="signup-id-hint">
         <p class="sub" id="signup-id-hint">영문 소문자, 숫자, 밑줄(_)로 4자에서 20자</p>
         <label for="signup-password">비밀번호</label>
-        <input id="signup-password" name="password" type="password" autocomplete="new-password" maxlength="72" required aria-describedby="signup-password-hint">
+        <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" required aria-describedby="signup-password-hint">
         <p class="sub" id="signup-password-hint">영문과 숫자를 섞어 10자 이상</p>
         <label for="signup-again">비밀번호 확인</label>
         <input id="signup-again" name="again" type="password" autocomplete="new-password" maxlength="72" required>
@@ -92,16 +101,16 @@
         <fieldset class="agree">
           <legend>동의</legend>
           <label class="check"><input type="checkbox" id="agree-all"> 아래 필수 항목에 모두 동의합니다</label>
-          <label class="check"><input type="checkbox" name="age"> [필수] 만 14세 이상입니다</label>
-          <label class="check"><input type="checkbox" name="terms"> <span>[필수] <a href="/terms.html" target="_blank">이용약관</a>에 동의합니다</span></label>
-          <label class="check"><input type="checkbox" name="privacy"> [필수] 개인정보 수집과 이용에 동의합니다</label>
+          <label class="check"><input type="checkbox" name="age" required> [필수] 만 14세 이상입니다</label>
+          <label class="check"><input type="checkbox" name="terms" required> <span>[필수] <a href="/terms.html" target="_blank">이용약관</a>에 동의합니다</span></label>
+          <label class="check"><input type="checkbox" name="privacy" required> [필수] 개인정보 수집과 이용에 동의합니다</label>
           <dl class="consent">
             <div><dt>목적</dt><dd>회원 가입과 로그인, 내 충전 내역 보여 주기</dd></div>
             <div><dt>항목</dt><dd>아이디, 비밀번호, 닉네임</dd></div>
             <div><dt>보유 기간</dt><dd>탈퇴할 때까지. 탈퇴하면 바로 지웁니다</dd></div>
             <div><dt>거부할 권리</dt><dd>동의하지 않을 수 있습니다. 동의하지 않으면 아이디로 가입할 수 없습니다</dd></div>
           </dl>
-          <label class="check"><input type="checkbox" name="overseas"> [필수] 개인정보를 나라 밖 서버에 보관하는 데 동의합니다</label>
+          <label class="check"><input type="checkbox" name="overseas" required> [필수] 개인정보를 나라 밖 서버에 보관하는 데 동의합니다</label>
           <dl class="consent">
             <div><dt>옮기는 항목</dt><dd>아이디, 되찾을 수 없게 바꾼 비밀번호, 닉네임</dd></div>
             <div><dt>나라, 때, 방법</dt><dd>미국. 가입하거나 로그인할 때 암호화된 통신(HTTPS)으로 보내 저장합니다</dd></div>
@@ -114,27 +123,31 @@
         <button class="primary">가입하기</button>
         <p class="note error" role="alert" id="signup-note"></p>
       </form>
+      </div>
 
       <!-- 비밀번호 찾기. 이메일을 받지 않아서 복구 코드로 새 비밀번호를 정한다 -->
-      <form class="fields" id="reset-form" role="tabpanel" aria-labelledby="gate-reset" hidden>
+      <div id="reset-panel" role="tabpanel" aria-labelledby="gate-reset" hidden>
+      <form class="fields" id="reset-form">
         <p class="sub">이메일을 받지 않기 때문에 메일로는 찾을 수 없습니다. 가입할 때 받은 복구 코드로 새 비밀번호를 정합니다. 복구 코드도 없으면 새 아이디로 다시 가입해야 합니다.</p>
         <label for="reset-id">아이디</label>
         <input id="reset-id" name="loginId" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required>
         <label for="reset-code">복구 코드</label>
         <input id="reset-code" name="recoveryCode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="예: ABCD-EFGH-JKLM-NPQR-STUV" required>
         <label for="reset-password">새 비밀번호</label>
-        <input id="reset-password" name="password" type="password" autocomplete="new-password" maxlength="72" required aria-describedby="reset-password-hint">
+        <input id="reset-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" required aria-describedby="reset-password-hint">
         <p class="sub" id="reset-password-hint">영문과 숫자를 섞어 10자 이상</p>
         <label for="reset-again">새 비밀번호 확인</label>
         <input id="reset-again" name="again" type="password" autocomplete="new-password" maxlength="72" required>
         <button class="primary">비밀번호 바꾸기</button>
         <p class="note error" role="alert" id="reset-note"></p>
       </form>
+      </div>
 
       <!-- 가입했거나 비밀번호를 바꾼 직후에 복구 코드를 한 번 보여 준다 -->
       <div class="fields" id="recovery" hidden>
         <h2 tabindex="-1" id="recovery-title">복구 코드를 적어 두세요</h2>
-        <p class="sub">비밀번호를 잊었을 때 이 코드로 새 비밀번호를 정합니다. 지금 한 번만 보여 주고 서버에도 되찾을 수 없는 값으로만 남습니다.</p>
+        <p class="note error">지금 한 번만 보여 줍니다. 이 화면을 닫으면 다시 볼 수 없습니다.</p>
+        <p class="sub">비밀번호를 잊었을 때 이 코드로 새 비밀번호를 정합니다. 서버에도 되찾을 수 없는 값으로만 남습니다. 잃어버리면 로그인한 상태에서 내 정보 화면에서 새로 받을 수 있습니다.</p>
         <output id="recovery-code"></output>
         <button type="button" class="small" id="recovery-copy">코드 복사</button>
         <label class="check"><input type="checkbox" id="recovery-kept"> 복구 코드를 적어 두었습니다</label>
@@ -155,25 +168,25 @@
         <input type="search" id="coin-search" placeholder="코인 이름이나 심볼 검색" autocomplete="off">
         <div class="coin-head" aria-hidden="true"><span>코인</span><span>현재가 (원)</span><span>전일 대비</span></div>
         <ul class="coins" id="coins" aria-labelledby="price-title">
-          <li><button type="button" class="coin" data-market="KRWS" aria-pressed="true">
-            <span class="name">KRWS <small>원화 스테이블코인</small></span><span class="price">1</span><span class="rate">고정</span></button></li>
+          <li><button type="button" class="coin" data-market="KRWS" aria-pressed="true" aria-label="KRWS 원화 스테이블코인 1 고정, 값이 1원으로 고정돼 있음">
+            <span class="name">KRWS <small>원화 스테이블코인</small></span> <span class="price">1</span> <span class="rate">고정</span></button></li>
           <li><button type="button" class="coin" data-market="KRW-BTC" aria-pressed="false">
-            <span class="name">비트코인 <small>BTC</small></span><span class="price">-</span><span class="rate">-</span></button></li>
+            <span class="name">비트코인 <small>BTC</small></span> <span class="price">-</span> <span class="rate">-</span></button></li>
           <li><button type="button" class="coin" data-market="KRW-ETH" aria-pressed="false">
-            <span class="name">이더리움 <small>ETH</small></span><span class="price">-</span><span class="rate">-</span></button></li>
+            <span class="name">이더리움 <small>ETH</small></span> <span class="price">-</span> <span class="rate">-</span></button></li>
           <li><button type="button" class="coin" data-market="KRW-SOL" aria-pressed="false">
-            <span class="name">솔라나 <small>SOL</small></span><span class="price">-</span><span class="rate">-</span></button></li>
+            <span class="name">솔라나 <small>SOL</small></span> <span class="price">-</span> <span class="rate">-</span></button></li>
           <li><button type="button" class="coin" data-market="KRW-USDT" aria-pressed="false">
-            <span class="name">테더 <small>USDT</small></span><span class="price">-</span><span class="rate">-</span></button></li>
+            <span class="name">테더 <small>USDT</small></span> <span class="price">-</span> <span class="rate">-</span></button></li>
         </ul>
         <p class="note" role="status" id="price-note"></p>
-        <p class="sub">전일 대비는 전날 종가와 비교한 값입니다. 참고용 숫자이며 충전 금액 계산에는 쓰지 않습니다. 충전은 언제나 1원에 1 KRWS입니다.</p>
+        <p class="sub">전일 대비는 전날 종가와 비교한 값입니다. 참고용 숫자이며 충전 금액 계산에는 쓰지 않습니다.</p>
       </section>
 
       <section class="pane" id="feed">
-        <div class="pane-head"><h2 id="feed-title">최근 충전</h2><span class="sub">모든 사용자, 최근 20건</span></div>
+        <div class="pane-head"><h2 id="feed-title">최근 충전과 환불</h2><span class="sub">모든 사용자, 최근 20건</span></div>
         <table class="feed" aria-labelledby="feed-title">
-          <thead><tr><th scope="col">시각</th><th scope="col">금액 (원)</th><th scope="col">상태</th></tr></thead>
+          <thead><tr><th scope="col">시각</th><th scope="col">수량 (KRWS)</th><th scope="col">구분</th></tr></thead>
           <tbody id="feed-rows"><tr><td colspan="3" class="empty">불러오는 중</td></tr></tbody>
         </table>
       </section>
@@ -184,8 +197,8 @@
       <section class="pane" aria-labelledby="coin-name">
         <div class="chart-head">
           <h2 id="coin-name">KRWS <small>원화 스테이블코인</small></h2>
-          <p class="last" id="coin-last" data-market="KRWS"><strong class="price">1</strong> 원 <span class="rate">고정</span></p>
-          <div class="units" id="units" role="group" aria-label="봉 단위" hidden>
+          <p class="last" id="coin-last" data-market="KRWS"><strong class="price">-</strong> <span class="unit">KRWS</span> <span class="rate">1원 고정</span></p>
+          <div class="units" id="units" role="group" aria-label="봉 단위">
             <button type="button" data-unit="1" aria-pressed="false">1분</button>
             <button type="button" data-unit="15" aria-pressed="true">15분</button>
             <button type="button" data-unit="60" aria-pressed="false">1시간</button>
@@ -193,7 +206,7 @@
           </div>
         </div>
         <p class="sub" id="chart-kind"></p>
-        <div class="chart" id="chart" hidden></div>
+        <div class="chart" id="chart" role="group" aria-labelledby="coin-name chart-kind" hidden></div>
         <p class="note" role="status" id="chart-note"></p>
       </section>
 
@@ -203,7 +216,7 @@
           <div><dt>준비금</dt><dd id="stat-reserve">-</dd></div>
           <div><dt>총 발행량 (KRWS)</dt><dd id="stat-supply">-</dd></div>
           <div><dt>오늘 발행량 (KRWS)</dt><dd id="stat-today">-</dd></div>
-          <div><dt>시연용 지갑 KYC</dt><dd id="stat-kyc">-</dd></div>
+          <div><dt>시연용 지갑 <abbr title="본인 확인">KYC</abbr></dt><dd id="stat-kyc">-</dd></div>
         </dl>
         <p class="sub">감사인이 보고한 은행 잔고(준비금)보다 많이 발행할 수 없습니다. 하루 발행 한도는 1억이고, 본인 확인을 마친 지갑만 받을 수 있습니다.</p>
       </section>
@@ -253,9 +266,9 @@
     <!-- 오른쪽: 원화로 KRWS 충전 패널. 잔액, 그리고 충전, 환불, 내역 탭 -->
     <section class="pane panel" id="panel" aria-labelledby="panel-title">
       <div class="asset">
-        <div class="pane-head"><h2 class="label">내 KRWS 잔액</h2><span class="chip" id="network"></span></div>
-        <p class="total"><strong id="balance">-</strong> KRWS</p>
-        <p class="sub" id="won"></p>
+        <div class="pane-head"><h2 class="label">시연용 지갑 잔액</h2><span class="chip" id="network"></span></div>
+        <p class="total" aria-live="polite"><strong id="balance">-</strong> KRWS</p>
+        <p class="sub">로그인한 모든 사람이 같이 쓰는 지갑입니다. <span id="won"></span></p>
         <p class="wallet sub" id="wallet"></p>
       </div>
 
@@ -269,6 +282,20 @@
       </div>
 
       <div class="view" id="view-charge" role="tabpanel" aria-labelledby="tab-charge">
+        <p class="field-label" id="amount-title">충전 금액</p>
+        <output class="amount-box" id="amount-box" aria-labelledby="amount-title"><b id="amount-value">-</b><span>원</span></output>
+        <div class="amounts" id="amounts" role="group" aria-labelledby="amount-title"></div>
+        <p class="receive" id="receive"></p>
+
+        <p class="field-label">결제 수단</p>
+        <p class="readonly" id="method-text">확인 중</p>
+        <div id="payment-method"></div>
+        <div id="agreement"></div>
+
+        <!-- 지금 충전하면 거절될 상태면 버튼 위에 미리 알린다 -->
+        <p class="note" role="status" id="note"></p>
+        <button class="primary" id="pay" disabled>충전하기</button>
+
         <!-- 입금 화면의 기본 정보. 값은 서버 설정과 체인, 충전 기록에서 온다 -->
         <dl class="info">
           <div><dt>입금 네트워크</dt><dd id="info-network">-</dd></div>
@@ -279,19 +306,6 @@
           <div><dt>오늘 남은 발행 한도</dt><dd><b id="left-today">-</b> KRWS</dd></div>
           <div><dt>예상 도착 시간</dt><dd id="info-arrival">-</dd></div>
         </dl>
-
-        <p class="field-label">결제 수단</p>
-        <p class="readonly" id="method-text">확인 중</p>
-        <div id="payment-method"></div>
-
-        <p class="field-label" id="amount-title">충전 금액</p>
-        <output class="amount-box" id="amount-box" aria-labelledby="amount-title"><b id="amount-value">-</b><span>원</span></output>
-        <div class="amounts" id="amounts" role="group" aria-labelledby="amount-title"></div>
-        <p class="receive" id="receive"></p>
-
-        <div id="agreement"></div>
-        <button class="primary" id="pay" disabled>충전하기</button>
-        <p class="note" role="status" id="note"></p>
 
         <details class="guide">
           <summary>충전 유의사항</summary>
@@ -305,14 +319,16 @@
       </div>
 
       <div class="view" id="view-refund" role="tabpanel" aria-labelledby="tab-refund" hidden>
-        <details class="guide" open>
+        <details class="guide">
           <summary>환불 유의사항</summary>
           <ul>
             <li>환불하면 KRWS를 먼저 소각하고, 소각이 블록에서 확인된 뒤 결제를 취소합니다.</li>
             <li><abbr title="본인 확인">KYC</abbr>가 해제된 지갑은 KRWS를 소각할 수 없어서 환불도 되지 않습니다.</li>
-            <li>환불하기를 한 번 누르면 확인 버튼으로 바뀌고, 한 번 더 눌러야 소각이 시작됩니다.</li>
+            <li>소각은 되돌릴 수 없습니다.</li>
           </ul>
         </details>
+        <!-- 지금 환불할 수 없는 상태면 목록 위에 미리 알린다 -->
+        <p class="note error" role="status" id="refund-note"></p>
         <ul class="history" id="refund-list"></ul>
       </div>
 

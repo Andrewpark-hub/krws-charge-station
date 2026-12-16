@@ -1,5 +1,5 @@
 // 충전 화면. 로그인, 금액 고르기, 결제창 열기, 충전 내역과 환불, 시연용 스위치
-import { get, post, follow, sleep, num, shortHash, txLink, say } from './api.js';
+import { get, post, follow, sleep, num, short, shortHash, txLink, say, arrowTabs } from './api.js';
 import { setupAdvisor } from './ask.js';
 import { setupPrices } from './ticker.js';
 import { setupChart, tick } from './chart.js';
@@ -19,9 +19,6 @@ const labels = {
 };
 const refunding = ['issued', 'redeeming', 'burned']; // 환불이 아직 안 끝난 상태
 const demoKey = new URLSearchParams(location.search).get('demo');
-// 큰 금액은 억 단위로 줄여 쓴다. 1억으로 나누어떨어지지 않으면 그대로 쓴다.
-const short = value => value >= 1e8 && value % 1e8 === 0 ? num(value / 1e8) + '억' : num(value);
-
 let config, status, amount, mock, local;
 let orders = [];
 let showAll = false; // 충전 내역을 전부 볼지, 최근 3건만 볼지
@@ -34,7 +31,7 @@ async function init() {
   const me = await get('/api/me');
   if (!me.user) return setupGate(me);
   $('#who').textContent = me.user.nickname;
-  $('#menu').hidden = $('#account').hidden = $('#strip').hidden = false;
+  $('#menu').hidden = $('#account').hidden = $('#strip').hidden = $('#skip').hidden = false;
   $('#logout').onclick = async () => {
     await post('/api/auth/logout', {});
     location.assign('/');
@@ -49,7 +46,7 @@ async function init() {
     ? el('a', { href: 'https://sepolia.etherscan.io/address/' + config.user, target: '_blank', rel: 'noreferrer' }, el('code', { textContent: shortHash(config.user) }))
     : el('code', { textContent: shortHash(config.user) });
   $('#wallet').replaceChildren('시연용 지갑 ', address);
-  $('#network').textContent = $('#info-network').textContent = local ? '로컬 anvil' : 'Sepolia 테스트넷';
+  $('#network').textContent = $('#info-network').textContent = local ? '로컬 연습 체인 (anvil)' : 'Sepolia 테스트넷';
   // 입금 정보. 금액은 서버가 정한 세 가지 가운데 가장 작은 것과 큰 것이다.
   $('#info-min').textContent = num(Math.min(...config.amounts)) + '원';
   $('#info-max').textContent = num(Math.max(...config.amounts)) + '원';
@@ -57,6 +54,7 @@ async function init() {
 
   // 탭. 충전, 환불, 내역 중 하나만 보인다. 위 메뉴의 충전, 내역 링크도 같은 탭을 연다.
   for (const tab of document.querySelectorAll('[data-tab]')) tab.onclick = () => setTab(tab.dataset.tab);
+  arrowTabs($('.panel .tabs'));
 
   // 충전 금액 버튼
   let widgets;
@@ -75,6 +73,7 @@ async function init() {
     $('#amounts').append(button);
   }
   $('#amounts').firstChild.click();
+  $('#loading').hidden = true;
   $('#app').hidden = false;
   setupAdvisor(config.advisor);
   // 참고 시세, 차트, 최근 충전. 여기서 오류가 나도 충전 화면은 그대로 떠야 해서 따로 받는다.
@@ -137,6 +136,9 @@ async function init() {
   $('#more').onclick = () => { showAll = !showAll; drawOrders(); };
   // 다른 사람이 같은 지갑으로 충전했을 수 있으니 화면으로 돌아올 때 잔액을 다시 읽는다.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadStatus(); });
+  // 다른 사람이 스위치를 누르거나 충전하면 체인 상태가 바뀐다. 10초마다 다시 읽어서 경고와 숫자를 맞춘다.
+  // 결제를 진행하는 동안(버튼이 꺼져 있는 동안)에는 안내 문구를 덮어쓰지 않게 쉰다.
+  setInterval(() => { if (!document.hidden && !$('#pay').disabled) loadStatus(false).catch(() => {}); }, 10000);
 
   await Promise.all([loadStatus(), loadOrders()]);
 }
@@ -160,13 +162,22 @@ function drawPay() {
   say($('#note'), warning, true);
 }
 
-// 잔액과 체인 상태
-async function loadStatus() {
-  status = await get('/api/status');
+// 잔액과 체인 상태. fresh 가 참이면 서버가 체인을 새로 읽고, 거짓이면 서버가 5초 동안 기억해 둔 값을 받는다.
+async function loadStatus(fresh = true) {
+  const before = status?.balance;
+  status = await get('/api/status' + (fresh ? '?fresh=1' : ''));
   const full = status.issuedToday >= config.dailyLimit;
   const normal = status.reserveFresh && status.reserve === config.normalReserve;
   $('#balance').textContent = num(status.balance);
-  $('#won').textContent = `원화 환산 ${num(status.balance)}원 (1 KRWS = 1원)`;
+  // 잔액이 바뀌었으면 숫자 바탕을 잠깐 물들여서 알린다
+  if (before !== undefined && before !== status.balance) {
+    $('#balance').classList.remove('changed');
+    void $('#balance').offsetWidth;
+    $('#balance').classList.add('changed');
+  }
+  $('#won').textContent = `원화로 ${num(status.balance)}원어치입니다.`;
+  // KYC 가 해제돼 있으면 소각이 거절된다. 환불 탭에서 눌러 보기 전에 미리 알린다.
+  say($('#refund-note'), status.kyc ? '' : 'KYC가 해제돼 있어서 지금은 환불할 수 없습니다. 소각이 거절됩니다.', true);
   const reserveLow = status.totalSupply + amount > status.reserve;
   const limitFull = status.issuedToday + amount > config.dailyLimit;
   $('#stat-reserve').textContent = !status.reserveFresh ? '보고 만료' : short(status.reserve) + ' 원' + (reserveLow ? ' (부족)' : '');
@@ -232,7 +243,7 @@ function setTab(name) {
 // 주문 한 줄. withRefund 가 참이면 환불 버튼과 환불 단계를 같이 보여 준다.
 function orderItem(order, withRefund) {
   const id = order.order_id;
-  const when = new Date(order.created_at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const when = new Date(order.created_at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   const item = el('li', {},
     el('div', { className: 'row' },
       el('b', { textContent: num(order.amount) + '원' }),
@@ -246,33 +257,43 @@ function orderItem(order, withRefund) {
     if (running[id] || ['redeeming', 'burned'].includes(order.status)) item.append(refundSteps(order, running[id]));
     if (messages[id]) item.append(el('p', { className: 'note' + (messages[id].error ? ' error' : ''), textContent: messages[id].text }));
     if (refunding.includes(order.status) && !running[id]) {
-      // 소각은 되돌릴 수 없어서 첫 클릭은 확인으로 바꾸고, 두 번째 클릭에 환불을 시작한다
-      const label = confirming === id ? `${num(order.amount)} KRWS 소각하고 환불` : order.status === 'issued' ? '환불하기' : '환불 이어서 하기';
-      const button = el('button', { className: 'small' + (confirming === id ? ' danger' : ''), textContent: label });
-      button.onclick = () => {
-        if (confirming !== id && order.status === 'issued') { confirming = id; return drawOrders(); }
-        confirming = null;
-        refund(id);
-      };
-      item.querySelector('.row').append(button);
-      if (confirming === id) {
-        const cancel = el('button', { className: 'link', textContent: '취소' });
+      const row = item.querySelector('.row');
+      if (confirming !== id) {
+        // 소각은 되돌릴 수 없어서 첫 클릭에는 바로 시작하지 않고 아래에 확인 칸을 연다
+        const button = el('button', { className: 'small', textContent: order.status === 'issued' ? '환불하기' : '환불 이어서 하기' });
+        button.onclick = () => {
+          if (order.status !== 'issued') return refund(id);
+          confirming = id;
+          drawOrders();
+        };
+        row.append(button);
+      } else {
+        // 확인 칸. 처음 버튼이 있던 자리에는 취소를 두고, 소각 버튼은 아래 줄에 따로 둔다.
+        // 같은 자리를 두 번 눌러서 소각이 시작되는 일을 막으려는 것이다. 소각 버튼은 0.7초 뒤에 켜진다.
+        const cancel = el('button', { className: 'small', textContent: '취소' });
         cancel.onclick = () => { confirming = null; drawOrders(); };
-        item.querySelector('.row').append(cancel);
+        row.append(cancel);
+        const burn = el('button', { className: 'small danger', textContent: `${num(order.amount)} KRWS 소각하고 환불`, disabled: true });
+        burn.onclick = () => { confirming = null; refund(id); };
+        setTimeout(() => { burn.disabled = false; }, 700);
+        item.append(el('div', { className: 'confirm' }, el('p', { className: 'sub', textContent: '소각은 되돌릴 수 없습니다.' }), burn));
       }
     }
-  } else if (['paid', 'issuing', 'failed'].includes(order.status)) {
-    item.querySelector('.row').append(el('a', { className: 'small', href: '/result.html?orderId=' + id, textContent: '이어서 확인' }));
+  } else {
+    // 끝난 주문도 결과 화면을 다시 열어서 어느 단계까지 갔는지 볼 수 있다
+    const working = ['paid', 'issuing', 'failed'].includes(order.status);
+    item.querySelector('.row').append(el('a', { className: 'small', href: '/result.html?orderId=' + id, textContent: working ? '이어서 확인' : '단계 보기' }));
   }
   return item;
 }
 
-// 내역 탭에는 모든 주문을, 환불 탭에는 환불할 수 있거나 환불한 주문을 그린다.
+// 내역 탭에는 모든 주문을, 환불 탭에는 지금 환불할 수 있거나 환불 중인 주문만 그린다.
+// 방금 환불을 끝낸 주문은 결과 문구가 보이게 이 화면을 떠날 때까지 환불 탭에 남긴다.
 function drawOrders() {
   const empty = text => el('li', { className: 'empty', textContent: text });
   const shownOrders = showAll ? orders : orders.slice(0, 5);
   $('#history').replaceChildren(...(orders.length ? shownOrders.map(order => orderItem(order, false)) : [empty('아직 충전 내역이 없습니다.')]));
-  const refundable = orders.filter(order => [...refunding, 'refunded'].includes(order.status));
+  const refundable = orders.filter(order => refunding.includes(order.status) || messages[order.order_id]);
   $('#refund-list').replaceChildren(...(refundable.length ? refundable.map(order => orderItem(order, true)) : [empty('환불할 수 있는 충전이 없습니다.')]));
   $('#more').hidden = orders.length <= 5;
   $('#more').textContent = showAll ? '최근 5건만 보기' : `내역 더 보기 (${orders.length}건)`;
@@ -309,4 +330,7 @@ async function refund(id) {
   drawOrders();
 }
 
-init().catch(() => { $('#boot-note').textContent = '서버에 연결하지 못했습니다. 새로고침해 주세요.'; });
+init().catch(() => {
+  $('#loading').hidden = true;
+  $('#boot-note').textContent = '서버에 연결하지 못했습니다. 새로고침해 주세요.';
+});

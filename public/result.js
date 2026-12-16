@@ -1,5 +1,5 @@
 // 충전 결과 화면. 서버에 같은 요청을 끝날 때까지 다시 보내면서 네 단계를 하나씩 채운다.
-import { get, follow, sleep, num, txLink, say } from './api.js';
+import { get, follow, sleep, num, short, txLink, say } from './api.js';
 
 const $ = selector => document.querySelector(selector);
 const names = ['결제 승인', '준비금 확인', 'KRWS 발행', '잔액 반영'];
@@ -23,8 +23,20 @@ function paint(index, state, text = '') {
   items[index].querySelector('p').replaceChildren(...[text].flat());
 }
 
+// 단계 아래의 체인 상태 네 칸. 서버가 한 단계를 끝낼 때마다 체인을 새로 읽어서 숫자가 바뀌는 것을 보여 준다.
+async function drawChain() {
+  try {
+    const status = await get('/api/status?fresh=1');
+    $('#stat-reserve').textContent = status.reserveFresh ? short(status.reserve) + ' 원' : '보고 만료';
+    $('#stat-supply').textContent = short(status.totalSupply);
+    $('#stat-today').textContent = `${short(status.issuedToday)} / ${short(config.dailyLimit)}`;
+    $('#stat-balance').textContent = num(status.balance);
+  } catch {} // 체인을 못 읽어도 단계 표시는 그대로 둔다
+}
+
 // 응답 하나를 화면에 그린다. running 은 아직 다시 요청할 예정인지, pressed 는 버튼을 눌러서 보낸 요청인지를 뜻한다.
 async function show({ status: http, data }, running, pressed) {
+  drawChain();
   const order = data.order;
   const steps = [...(order?.steps ?? [])];
   const refused = http >= 400 && http < 500;

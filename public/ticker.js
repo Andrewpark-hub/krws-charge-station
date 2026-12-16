@@ -24,6 +24,9 @@ export function show(market) {
     row.dataset.way = !coin || !coin.rate ? '' : coin.rate > 0 ? 'up' : 'down';
     row.querySelector('.price').textContent = coin ? num(coin.price) : '-';
     row.querySelector('.rate').textContent = coin ? (coin.rate > 0 ? '+' : '') + (coin.rate * 100).toFixed(2) + '%' : '-';
+    // 화면 낭독기는 목록의 머리글 줄을 읽지 않는다. 버튼 이름 뒤에 숫자가 무엇인지 덧붙인다.
+    // 보이는 글자를 그대로 앞에 두어야 음성으로 누르는 사람이 보이는 대로 말해서 누를 수 있다.
+    if (row.matches('.coin')) row.setAttribute('aria-label', `${row.textContent.replace(/\s+/g, ' ').trim()}, 현재가와 전일 대비`);
   }
 }
 

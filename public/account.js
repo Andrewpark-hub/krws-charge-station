@@ -13,7 +13,9 @@ async function init() {
   $('#my-via').textContent = { id: '아이디와 비밀번호', kakao: '카카오 로그인', mock: '모의 로그인' }[me.via];
   $('#my-nickname').textContent = me.nickname;
   $('#my-place').textContent = me.place;
-  $('#my-id-row').hidden = $('#my-created-row').hidden = $('#my-agreed-row').hidden = $('#password-section').hidden = $('#leave-password-row').hidden = !byId;
+  $('#my-id-row').hidden = $('#my-created-row').hidden = $('#my-agreed-row').hidden = $('#password-section').hidden = $('#recovery-section').hidden = $('#leave-password-row').hidden = !byId;
+  // 모의 로그인은 모든 사람이 같은 사용자라서 탈퇴할 수 없다
+  $('#leave-section').hidden = me.via === 'mock';
   if (byId) {
     $('#my-id').textContent = me.loginId;
     $('#my-created').textContent = day(me.createdAt);
@@ -34,6 +36,16 @@ async function init() {
     if (status !== 200) return say($('#password-note'), data.message || '다시 시도해 주세요.', true);
     event.target.reset();
     say($('#password-note'), '비밀번호를 바꿨습니다.');
+  };
+
+  $('#recovery-form').onsubmit = async event => {
+    event.preventDefault();
+    const { status, data } = await post('/api/account/recovery', { password: $('#recovery-password').value });
+    if (status !== 200) return say($('#recovery-note'), data.message || '다시 시도해 주세요.', true);
+    event.target.reset();
+    $('#recovery-code').textContent = data.recoveryCode;
+    $('#recovery-code').hidden = false;
+    say($('#recovery-note'), '지금 한 번만 보여 줍니다. 이 화면을 닫기 전에 적어 두세요.', true);
   };
 
   $('#leave-form').onsubmit = async event => {

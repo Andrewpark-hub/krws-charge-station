@@ -106,6 +106,13 @@ test('내 정보와 탈퇴: 저장된 정보를 보여 주고, 탈퇴하면 회�
   assert.equal((await member('/api/account/password', { current: form.password, password: 'next-pass-2027' })).status, 200);
   assert.equal((await api('/api/account/password', { current: 'x', password: 'next-pass-2027' })).status, 400);
 
+  // 복구 코드를 새로 받으면 예전 코드는 못 쓴다. 모의 로그인은 받을 수 없고 탈퇴도 할 수 없다.
+  assert.equal((await member('/api/account/recovery', { password: 'wrong-pass-1' })).status, 401);
+  const fresh = await member('/api/account/recovery', { password: 'next-pass-2027' });
+  assert.match(fresh.data.recoveryCode, /^([A-HJ-NP-Z2-9]{4}-){4}[A-HJ-NP-Z2-9]{4}$/);
+  assert.equal((await api('/api/account/recovery', { password: 'x' })).status, 400);
+  assert.equal((await api('/api/account/leave', {})).data.message, '모의 로그인은 탈퇴할 수 없습니다.');
+
   const { orderId } = await charge(member);
   // 탈퇴도 비밀번호를 확인한다
   assert.equal((await member('/api/account/leave', { password: form.password })).status, 401);

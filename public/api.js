@@ -21,6 +21,20 @@ export async function get(path) {
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export const num = value => Number(value).toLocaleString('ko-KR');
 export const shortHash = hash => hash.slice(0, 10) + '…' + hash.slice(-6);
+// 큰 금액은 억 단위로 줄여 쓴다. 1억으로 나누어떨어지지 않으면 그대로 쓴다.
+export const short = value => value >= 1e8 && value % 1e8 === 0 ? num(value / 1e8) + '억' : num(value);
+
+// 탭 줄에서 왼쪽, 오른쪽 방향키를 누르면 옆 탭으로 옮겨 가서 바로 연다
+export function arrowTabs(list) {
+  list.addEventListener('keydown', event => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    const tabs = [...list.querySelectorAll('[role=tab]')];
+    const next = tabs[(tabs.indexOf(document.activeElement) + step + tabs.length) % tabs.length];
+    next.focus();
+    next.click();
+  });
+}
 
 // 안내 문구를 적는다. 오류일 때만 빨간색으로 보인다.
 export function say(node, text, error = false) {

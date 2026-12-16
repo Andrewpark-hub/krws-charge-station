@@ -1,5 +1,5 @@
 // 로그인 입구. 아이디 로그인, 회원가입, 비밀번호 찾기 탭과 카카오 로그인 버튼.
-import { post } from './api.js';
+import { post, arrowTabs } from './api.js';
 
 const $ = selector => document.querySelector(selector);
 const forms = ['signin', 'signup', 'reset'];
@@ -9,7 +9,7 @@ const kakaoSymbol = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden
 // 탭을 바꾼다. 로그인, 회원가입, 비밀번호 찾기 가운데 하나만 보인다.
 function setTab(name) {
   for (const tab of document.querySelectorAll('[data-gate]')) tab.setAttribute('aria-selected', tab.dataset.gate === name);
-  for (const form of forms) $(`#${form}-form`).hidden = form !== name;
+  for (const form of forms) $(`#${form}-panel`).hidden = form !== name;
   $('#recovery').hidden = true;
 }
 
@@ -20,17 +20,21 @@ function wire(name, path, done) {
     event.preventDefault();
     const note = $(`#${name}-note`);
     const body = Object.fromEntries(new FormData(form));
-    if ('again' in body && body.again !== body.password) {
-      note.textContent = '비밀번호 확인이 비밀번호와 다릅니다.';
-      return;
+    if ('again' in body) {
+      // 비밀번호 확인이 다르면 그 칸에 바로 알린다
+      form.elements.again.setCustomValidity(body.again === body.password ? '' : '비밀번호 확인이 비밀번호와 다릅니다.');
+      if (!form.reportValidity()) return;
     }
     // 동의 칸은 체크했는지만 모아서 보낸다
     if (name === 'signup') body.agree = Object.fromEntries(['age', 'terms', 'privacy', 'overseas'].map(key => [key, form.elements[key].checked]));
-    const button = form.querySelector('button.primary');
+    const button = form.querySelector('button');
+    const label = button.textContent;
     button.disabled = true;
+    button.textContent = '확인하는 중입니다';
     note.textContent = '';
     const { status, data } = await post(path, body);
     button.disabled = false;
+    button.textContent = label;
     if (status === 0 || status >= 400) note.textContent = data.message || '다시 시도해 주세요.';
     else done(data);
   };
@@ -38,7 +42,7 @@ function wire(name, path, done) {
 
 // 가입했거나 비밀번호를 바꾼 직후에 복구 코드를 한 번 보여 준다. 적어 두었다고 체크해야 넘어갈 수 있다.
 function showRecovery({ recoveryCode }) {
-  for (const form of forms) $(`#${form}-form`).hidden = true;
+  for (const form of forms) $(`#${form}-panel`).hidden = true;
   $('.gate-card .tabs').hidden = true; // 이미 로그인된 상태라 탭은 더 쓸 일이 없다
   $('#recovery-code').textContent = recoveryCode;
   $('#recovery').hidden = false;
@@ -51,6 +55,8 @@ export function setupGate(me) {
   if (me.kakao) {
     button.classList.add('kakao');
     button.innerHTML = kakaoSymbol + '<span>카카오 로그인</span>';
+    // 카카오 버튼이 노랗게 채워져 있으므로 아이디 로그인 버튼은 테두리 버튼으로 둔다. 채운 버튼은 한 화면에 하나만 쓴다.
+    $('#signin-form button').classList.remove('primary');
   } else {
     button.textContent = '모의 로그인';
     $('#login-text').textContent = '카카오 로그인 키가 없어서 모의 사용자로 들어갑니다.';
@@ -58,6 +64,9 @@ export function setupGate(me) {
   if (new URLSearchParams(location.search).has('login')) $('#login-note').textContent = '로그인하지 못했습니다. 다시 시도해 주세요.';
 
   for (const tab of document.querySelectorAll('[data-gate]')) tab.onclick = () => setTab(tab.dataset.gate);
+  arrowTabs($('.gate-card .tabs'));
+  // 비밀번호 확인 칸을 고쳐 쓰면 앞에서 띄운 알림을 지운다
+  for (const again of document.querySelectorAll('.gate-card [name=again]')) again.oninput = () => again.setCustomValidity('');
   wire('signin', '/api/auth/signin', () => location.assign('/'));
   wire('signup', '/api/auth/signup', showRecovery);
   wire('reset', '/api/auth/reset', showRecovery);
@@ -68,10 +77,15 @@ export function setupGate(me) {
   for (const box of boxes) box.onchange = () => { $('#agree-all').checked = boxes.every(one => one.checked); };
 
   $('#recovery-copy').onclick = async () => {
-    await navigator.clipboard.writeText($('#recovery-code').textContent);
-    $('#recovery-copy').textContent = '복사했습니다';
+    try {
+      await navigator.clipboard.writeText($('#recovery-code').textContent);
+      $('#recovery-copy').textContent = '복사했습니다';
+    } catch {
+      $('#recovery-copy').textContent = '복사하지 못했습니다. 직접 적어 두세요';
+    }
   };
   $('#recovery-kept').onchange = () => { $('#recovery-go').disabled = !$('#recovery-kept').checked; };
   $('#recovery-go').onclick = () => location.assign('/');
+  $('#loading').hidden = true;
   $('#login').hidden = false;
 }

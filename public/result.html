@@ -7,12 +7,12 @@
 <meta name="theme-color" content="#14171c">
 <meta name="description" content="정언빗나무의 KRWS 충전 결과 화면입니다. 결제 승인부터 잔액 반영까지 네 단계를 보여 줍니다.">
 <title>KRWS 충전 결과, 정언빗나무</title>
-<link rel="icon" type="image/png" href="/logo.png">
+<link rel="icon" type="image/png" href="logo.png">
 <link rel="stylesheet" href="style.css">
 
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="/index.html"><img src="/logo.png" width="28" height="28" alt="">정언빗나무</a>
+    <a class="brand" href="/index.html"><img src="logo.png" width="28" height="28" alt="">정언빗나무</a>
     <nav class="menu keep" aria-label="주 메뉴">
       <a href="/index.html">충전소로</a>
     </nav>
@@ -36,6 +36,14 @@
         <li><i class="mark" aria-hidden="true"></i><b>잔액 반영</b><span class="visually-hidden">대기</span><p></p></li>
         <li hidden><i class="mark" aria-hidden="true"></i><b>결제 취소</b><span class="visually-hidden">대기</span><p></p></li>
       </ol>
+      <!-- 단계가 진행되는 동안 체인의 숫자가 같이 바뀌는 것을 보여 준다 -->
+      <h2 class="chain-title">지금 체인 상태</h2>
+      <dl class="stats">
+        <div><dt>준비금</dt><dd id="stat-reserve">-</dd></div>
+        <div><dt>총 발행량 (KRWS)</dt><dd id="stat-supply">-</dd></div>
+        <div><dt>오늘 발행량 (KRWS)</dt><dd id="stat-today">-</dd></div>
+        <div><dt>시연용 지갑 잔액 (KRWS)</dt><dd id="stat-balance">-</dd></div>
+      </dl>
     </section>
 
     <section class="pane">

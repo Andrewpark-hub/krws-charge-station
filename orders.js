@@ -70,12 +70,9 @@ export function openOrders(db) {
       Boolean(await one('INSERT INTO krws_sent (order_id, kind) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING order_id', [orderId, kind])),
     // 트랜잭션을 못 보냈을 때 다시 시도할 수 있게 표시를 지운다.
     release: (orderId, kind) => db.query('DELETE FROM krws_sent WHERE order_id = $1 AND kind = $2', [orderId, kind]),
-    // 화면의 "최근 충전" 목록, 발행량 차트, 예상 도착 시간에 쓰는 값.
+    // 화면의 "최근 충전과 환불" 목록, 발행량 차트, 예상 도착 시간에 쓰는 값.
     // 모든 사람의 주문을 보지만 누구의 주문인지와 주문번호는 꺼내지 않는다.
     async activity(mode) {
-      const recent = (await db.query(
-        "SELECT amount, status, created_at FROM krws_orders WHERE mode = $1 AND status <> 'created' ORDER BY created_at DESC LIMIT 20",
-        [mode])).rows;
       // 발행이 확인된 주문은 그 시각에 +금액, 소각이 확인된 주문은 -금액. 시각 칸이 비어 있는 예전 주문은 주문 시각으로 대신한다.
       const changes = (await db.query(
         `SELECT COALESCE(issued_at, created_at) AS at, amount FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
@@ -87,7 +84,7 @@ export function openOrders(db) {
         `SELECT round(avg(seconds))::int AS seconds, count(*)::int AS count FROM (
            SELECT extract(epoch FROM issued_at - paid_at) AS seconds FROM krws_orders
            WHERE mode = $1 AND paid_at IS NOT NULL AND issued_at IS NOT NULL ORDER BY issued_at DESC LIMIT 10) AS last`, [mode]);
-      return { recent, changes, arrival };
+      return { changes, arrival };
     },
     // 탈퇴한 사람의 흔적을 지운다. 주문은 발행량 기록으로 남기되 회원 번호를 left 로 바꿔서 누구 것인지 알 수 없게 하고,
     // 도우미 질문 횟수 기록은 지운다.
