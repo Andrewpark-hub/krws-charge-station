@@ -99,6 +99,14 @@ export async function checkTx(chain, hash) {
   }
 }
 
+// 준비금 보고(reportReserve)에 쓰는 가스 한도. scripts/deploy.js 의 GAS.report 와 같은 값이다.
+// 컨트랙트는 보고할 때마다 그때의 블록 시각을 저장한다. ethers 에게 가스 추정을 맡기면,
+// 추정하는 순간이 지난 보고와 같은 초일 때 같은 값을 다시 쓰는 것으로 계산돼서 2,800 가스가 적게 나온다.
+// 그 한도로 보낸 트랜잭션이 다음 초의 블록에 들어가면 가스가 모자라 실패하고 준비금은 그대로 남는다.
+// 그래서 추정하지 않고 넉넉한 값을 정해 둔다. 쓰지 않은 가스는 돌려받는다.
+// anvil 에서 재 보니 스위치가 보내는 보고는 많아도 50,070 가스를 썼다 (2026-12-16).
+const REPORT_GAS = 70_000;
+
 // 시연용 스위치. 체인 상태를 실제로 바꿔서 다음 충전이 거절되게 만든다.
 // 누를 때마다 지금 상태의 반대로 바꾸는 트랜잭션 하나를 보내고 해시를 돌려준다.
 export async function demoSwitch(chain, name) {
@@ -108,7 +116,7 @@ export async function demoSwitch(chain, name) {
   if (name === 'reserve') {
     // 정상이면 준비금을 지금 발행량과 같게 보고해서 1개도 더 못 찍게 하고, 아니면 다시 정상으로 보고한다.
     const normal = now.reserveFresh && now.reserve === RESERVE;
-    return (await krws.connect(auditor).reportReserve(normal ? now.totalSupply : RESERVE)).hash;
+    return (await krws.connect(auditor).reportReserve(normal ? now.totalSupply : RESERVE, { gasLimit: REPORT_GAS })).hash;
   }
   if (name === 'limit') {
     // 오늘 남은 한도를 발행사 지갑으로 전부 발행해 버린다.
@@ -118,7 +126,7 @@ export async function demoSwitch(chain, name) {
     await provider.send('evm_increaseTime', [DAY]);
     await provider.send('evm_mine', []);
     // 시계를 돌리면 준비금 보고도 하루가 지난 것이 되므로 다시 보고한다.
-    return (await krws.connect(auditor).reportReserve(RESERVE)).hash;
+    return (await krws.connect(auditor).reportReserve(RESERVE, { gasLimit: REPORT_GAS })).hash;
   }
   throw new Error('없는 스위치입니다.');
 }
