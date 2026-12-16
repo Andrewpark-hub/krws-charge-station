@@ -1,0 +1,25 @@
+{
+  "name": "krws-charge-station",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "setup": "forge build --root contracts && node scripts/setup.js",
+    "setup:anvil": "forge build --root contracts && node scripts/setup.js .env.anvil",
+    "start": "node --env-file-if-exists=.env local.js",
+    "start:anvil": "node --env-file=.env.anvil local.js",
+    "pretest": "forge build --root contracts",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ethers": "^6.15.0",
+    "express": "^5.1.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
+  }
+}

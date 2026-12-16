@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="토스 테스트 결제로 원화를 내면 같은 수량의 KRWS가 Sepolia 테스트넷 지갑에 발행되는 시연용 충전소입니다.">
+<title>KRWS 충전소</title>
+<link rel="stylesheet" href="style.css">
+<main class="charge">
+  <header>
+    <h1>KRWS 충전소</h1>
+    <span class="mode" id="mode" hidden></span>
+  </header>
+  <p class="note error" role="alert" id="boot-note"></p>
+
+  <section class="login" id="login" hidden>
+    <h2>로그인하고 시작하세요</h2>
+    <p>테스트 결제로 KRWS 발행 과정을 보여 주는 시연용 충전소입니다. 실제 돈은 나가지 않습니다.</p>
+    <a class="button" id="login-button" href="/api/auth/login">로그인</a>
+    <p class="sub" id="login-text"></p>
+    <p class="note error" role="status" id="login-note"></p>
+  </section>
+
+  <div id="app" hidden>
+    <div class="flow">
+      <p class="who"><span id="who"></span><button class="link" id="logout">로그아웃</button></p>
+
+      <section class="balance">
+        <p class="label">시연용 지갑 KRWS 잔액</p>
+        <p class="big"><strong id="balance">-</strong> KRWS</p>
+        <p class="sub" id="wallet"></p>
+      </section>
+
+      <section>
+        <h2 id="amount-title">충전 금액</h2>
+        <div class="amounts" id="amounts" role="group" aria-labelledby="amount-title"></div>
+        <p class="sub">1원을 결제하면 1 KRWS가 발행됩니다.</p>
+        <div id="payment-method"></div>
+        <div id="agreement"></div>
+        <button id="pay" disabled>충전하기</button>
+        <p class="note" role="status" id="note"></p>
+      </section>
+
+      <section>
+        <h2>충전 내역</h2>
+        <ul class="history" id="history"><li class="sub">불러오는 중</li></ul>
+        <button class="small" id="more" hidden>내역 더 보기</button>
+      </section>
+    </div>
+
+    <section class="demo" id="demo" hidden>
+      <h2>시연용 스위치</h2>
+      <p class="sub">예외 상황을 일부러 만듭니다. 아래 세 버튼은 체인에 실제 트랜잭션을 보내고, 다시 누를 때까지 모든 접속자에게 같은 상태로 남습니다.</p>
+      <ul class="switches">
+        <li>
+          <div><b>사용자 KYC</b><span id="kyc-state">-</span><span>해제하면 KRWS 발행 단계에서 거절됩니다.</span></div>
+          <button class="small" data-switch="kyc">-</button>
+        </li>
+        <li>
+          <div><b>준비금</b><span id="reserve-state">-</span><span>부족하게 보고하면 준비금 확인 단계에서 거절됩니다.</span></div>
+          <button class="small" data-switch="reserve">-</button>
+        </li>
+        <li>
+          <div><b>오늘 발행량</b><span id="limit-state">-</span><span>한도를 채우면 KRWS 발행 단계에서 거절됩니다.</span></div>
+          <button class="small" data-switch="limit">-</button>
+        </li>
+      </ul>
+      <label class="check"><input type="checkbox" id="tamper"> 금액 조작: 주문은 고른 금액으로 만들고 결제는 1,000원만 합니다</label>
+      <p class="note" role="status" id="demo-note"></p>
+    </section>
+  </div>
+</main>
+<script type="module" src="/checkout.js"></script>
+</html>

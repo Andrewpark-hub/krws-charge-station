@@ -1,0 +1,17 @@
+node_modules/
+
+# 토스 키와 지갑 개인키가 들어 있는 파일. 절대 올리지 않는다.
+.env*
+!.env.example
+*.key
+*.pem
+keystore/
+
+# 내 컴퓨터에서만 쓰는 DB 와 빌드 결과
+data/
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+
+.vercel/
+.DS_Store

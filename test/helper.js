@@ -1,0 +1,128 @@
+// 테스트 준비물. 인터넷과 Sepolia 없이 돌도록 anvil 과 메모리 DB(PGlite), 가짜 토스 서버를 쓴다.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { ethers } from 'ethers';
+import { PGlite } from '@electric-sql/pglite';
+import { createApp } from '../lib/app.js';
+import { prepareChain } from '../scripts/deploy.js';
+import { connect, readStatus } from '../chain.js';
+import { sealSession } from '../auth.js';
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+export const tossKeys = { PAYMENT_MODE: 'toss-test', TOSS_CLIENT_KEY: 'test_gck_fixture', TOSS_SECRET_KEY: 'test_gsk_fixture' };
+
+// anvil 을 빈 포트에 새로 띄우고 KRWS 를 배포한다. 지갑 키는 그때그때 새로 만든다.
+async function startChain(t) {
+  const probe = createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const port = probe.address().port;
+  probe.close();
+  const anvil = spawn('anvil', ['--port', String(port), '--silent']);
+  t.after(() => anvil.kill());
+  const env = { RPC_URL: 'http://127.0.0.1:' + port, SESSION_SECRET: 'test-session-secret' };
+  for (const name of ['ISSUER_PRIVATE_KEY', 'AUDITOR_PRIVATE_KEY', 'USER_PRIVATE_KEY']) env[name] = ethers.Wallet.createRandom().privateKey;
+  for (let i = 0; i < 100; i++) {
+    const up = await fetch(env.RPC_URL, { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}', headers: { 'Content-Type': 'application/json' } }).catch(() => null);
+    if (up) break;
+    await sleep(50);
+  }
+  env.KRWS_ADDRESS = await prepareChain(env);
+  return env;
+}
+
+// 서버를 띄우고, 쿠키를 기억하는 요청 함수를 돌려준다.
+export async function startApp(t, { env: extra = {}, fetchImpl } = {}) {
+  const env = { ...await startChain(t), ...extra };
+  const db = new PGlite();
+  const app = createApp(env, { db, fetchImpl: fetchImpl ?? (() => { throw new Error('테스트에서는 바깥 서버를 부르지 않는다'); }) });
+  const listener = app.listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  t.after(() => { listener.close(); listener.closeAllConnections(); });
+  const base = 'http://127.0.0.1:' + listener.address().port;
+
+  function client() {
+    const cookies = new Map();
+    const api = async (path, body) => {
+      const response = await fetch(base + path, {
+        method: body === undefined ? 'GET' : 'POST', redirect: 'manual',
+        headers: { 'Content-Type': 'application/json', cookie: [...cookies].map(pair => pair.join('=')).join('; ') },
+        body: body === undefined ? undefined : JSON.stringify(body)
+      });
+      for (const line of response.headers.getSetCookie()) {
+        const [name, value] = line.split(';')[0].split(/=(.*)/s);
+        cookies.set(name, value);
+      }
+      const text = await response.text();
+      return { status: response.status, data: text.startsWith('{') ? JSON.parse(text) : text, location: response.headers.get('location') };
+    };
+    api.cookies = cookies;
+    // 서명된 쿠키를 직접 만들어 특정 사람으로 로그인한다.
+    api.loginAs = user => cookies.set('krws_session', sealSession(user, env.SESSION_SECRET));
+    return api;
+  }
+  const api = client();
+  await api('/api/auth/login'); // 카카오 키가 없으면 모의 로그인이 된다
+  const chain = connect(env);
+  return { api, client, env, db, chain, status: () => readStatus(chain) };
+}
+
+// 화면이 하는 것처럼, 주문이 끝날 때까지 같은 요청을 다시 보낸다. 받은 응답을 전부 돌려준다.
+export async function follow(api, path, body, working) {
+  const replies = [];
+  for (let round = 0; round < 200; round++) {
+    const reply = await api(path, body);
+    replies.push(reply);
+    if (reply.status >= 400 || !working.includes(reply.data.order?.status)) break;
+    await sleep(10);
+  }
+  return replies;
+}
+const charging = ['created', 'paid', 'issuing', 'failed'];
+const refunding = ['issued', 'redeeming', 'burned'];
+
+// 주문을 만들고 결제 승인부터 발행까지 진행한다. paid 는 결제창에서 넘어온 것으로 칠 금액이다.
+export async function charge(api, mode = 'mock', amount = 10000, paid = amount) {
+  const { data: order } = await api('/api/orders', { amount });
+  const body = { orderId: order.orderId, paymentKey: (mode === 'mock' ? 'mock_' : 'pay_') + order.orderId, amount: paid };
+  const replies = await follow(api, '/api/confirm', body, charging);
+  return { orderId: order.orderId, body, replies, last: replies.at(-1), order: replies.at(-1).data.order };
+}
+export async function refund(api, orderId) {
+  const replies = await follow(api, '/api/refund', { orderId }, refunding);
+  return { replies, last: replies.at(-1), order: replies.at(-1).data.order };
+}
+// 시연용 스위치를 누르고, 화면이 하는 것처럼 트랜잭션이 블록에 들어갈 때까지 기다린다.
+export async function flip(api, name) {
+  const reply = await api('/api/demo', { name });
+  if (reply.status !== 200) throw new Error(reply.data.message);
+  while (!(await api('/api/tx/' + reply.data.hash)).data.done) await sleep(10);
+}
+
+// 가짜 토스 서버. 승인과 취소 요청을 순서대로 적어 둔다.
+//   approve     승인 금액을 바꾸고 싶을 때 쓰는 함수
+//   cancelFails 이 횟수만큼 취소 요청이 끊긴 것처럼 실패한다
+//   onCancel    취소 요청이 온 순간에 부르는 함수
+export function fakeToss() {
+  const toss = { calls: [], payments: new Map(), approve: amount => amount, cancelFails: 0, onCancel: async () => {} };
+  toss.fetch = async (url, options) => {
+    const path = url.replace('https://api.tosspayments.com/v1/payments/', '');
+    if (path === 'confirm') {
+      const input = JSON.parse(options.body);
+      toss.calls.push('confirm');
+      const payment = { orderId: input.orderId, paymentKey: input.paymentKey, totalAmount: toss.approve(input.amount), currency: 'KRW', status: 'DONE' };
+      toss.payments.set(input.paymentKey, payment);
+      return Response.json(payment);
+    }
+    const payment = toss.payments.get(path.split('/')[0]);
+    if (!payment) return Response.json({ code: 'NOT_FOUND_PAYMENT' }, { status: 404 });
+    if (path.endsWith('/cancel')) {
+      toss.calls.push('cancel');
+      if (toss.cancelFails-- > 0) throw new Error('응답이 끊김');
+      await toss.onCancel();
+      payment.status = 'CANCELED';
+    }
+    return Response.json(payment);
+  };
+  return toss;
+}
