@@ -6,16 +6,17 @@
 
 ## 화면 흐름
 
-화면은 가상자산 거래소의 원화 입금 화면 구조를 참고했습니다. 숫자는 모두 체인과 DB 에서 읽은 실제 값입니다.
+화면은 가상자산 거래소의 원화 입금 화면 구조를 참고했습니다. 잔액과 체인 상태, 충전 내역은 체인과 DB 에서 읽은 실제 값이고, 참고 시세만 빗썸에서 받아 옵니다.
 
 1. 카카오 로그인. 카카오 키를 넣기 전에는 모의 로그인 버튼이 나옵니다.
 2. 위 내비게이션에 충전, 내역, 도우미 메뉴와 카카오 닉네임이 나옵니다.
 3. 왼쪽에는 내 KRWS 평가(잔액과 원화 환산, 시연용 지갑 주소)와 체인 상태 네 칸(준비금, 총 발행량, 오늘 발행량, KYC)이 있습니다. 충전이 막히는 상태면 그 칸이 빨간색이 됩니다.
-4. 오른쪽 "원화로 KRWS 충전" 패널에 충전, 환불, 내역 탭이 있습니다. 충전 탭에서 결제 수단, 금액(1만, 3만, 5만 원), 오늘 남은 발행 한도를 보고 충전합니다.
-5. 토스 테스트 결제창에서 결제합니다. 토스 키를 넣기 전에는 모의 결제로 넘어갑니다.
-6. 결과 화면에서 네 단계가 하나씩 체크됩니다. 오른쪽에 발행 트랜잭션 해시와 충전 전후 잔액이 나옵니다.
-7. 환불 탭에서 환불하기를 누르면 KRWS 를 먼저 태우고, 그것이 블록에서 확인된 뒤에 결제를 취소합니다.
-8. 휴대폰에서는 평가, 충전 패널, 체인 상태, 도우미 순서로 한 줄로 쌓입니다.
+4. 체인 상태 아래의 참고 시세 칸에 KRWS 1원 고정과 빗썸 원화 마켓의 비트코인, 이더리움, 솔라나, 테더 현재가가 나란히 나옵니다. 읽기만 하는 숫자입니다.
+5. 오른쪽 "원화로 KRWS 충전" 패널에 충전, 환불, 내역 탭이 있습니다. 충전 탭에서 결제 수단, 금액(1만, 3만, 5만 원), 오늘 남은 발행 한도를 보고 충전합니다.
+6. 토스 테스트 결제창에서 결제합니다. 토스 키를 넣기 전에는 모의 결제로 넘어갑니다.
+7. 결과 화면에서 네 단계가 하나씩 체크됩니다. 오른쪽에 발행 트랜잭션 해시와 충전 전후 잔액이 나옵니다.
+8. 환불 탭에서 환불하기를 누르면 KRWS 를 먼저 태우고, 그것이 블록에서 확인된 뒤에 결제를 취소합니다.
+9. 휴대폰에서는 평가, 충전 패널, 체인 상태, 참고 시세, 도우미 순서로 한 줄로 쌓입니다.
 
 ## 폴더 구성
 
@@ -23,11 +24,12 @@
 | --- | --- |
 | `index.js` | Vercel 이 읽는 파일. Express 앱을 내보낸다 |
 | `local.js` | 내 컴퓨터에서 서버를 켜는 파일 |
-| `lib/app.js` | 주문, 충전, 환불, 로그인, 시연용 스위치 주소 |
+| `lib/app.js` | 주문, 충전, 환불, 로그인, 참고 시세, 시연용 스위치 주소 |
 | `toss.js` | 토스 결제 승인과 취소 |
 | `auth.js` | 카카오 로그인과 로그인 쿠키 |
 | `chain.js` | KRWS 컨트랙트 부르기 (ethers) |
 | `orders.js` | 주문 저장 (Postgres) |
+| `prices.js` | 빗썸 현재가 읽기 (참고 시세) |
 | `scripts/setup.js`, `scripts/deploy.js` | 키 만들기, 배포, KYC 등록, 준비금 보고 |
 | `contracts/` | KRWS 컨트랙트 소스 (Foundry) |
 | `public/` | 화면 (HTML, CSS, JS) |
@@ -177,6 +179,37 @@ DB 는 Neon 을 골랐습니다. Vercel Marketplace 에서 프로젝트에 바�
 - 답을 거절하면 같은 질문을 Anthropic 이 고른 다른 모델로 한 번 더 돌립니다(server-side fallback).
 - 키는 `.env` 와 Vercel 환경 변수의 `ANTHROPIC_API_KEY` 에만 넣습니다. 채팅이나 코드에 붙여 넣지 않습니다.
 
+## 참고 시세
+
+충전 화면 왼쪽의 체인 상태 아래에 있는 칸입니다. 맨 위 줄에 KRWS 가 1원 고정으로 나오고, 그 아래에 빗썸 원화 마켓의 비트코인, 이더리움, 솔라나, 테더 현재가와 전일 대비 등락률이 나옵니다. 읽기만 하는 숫자이고 충전 금액 계산에는 쓰지 않습니다. 충전은 언제나 1원에 1 KRWS 입니다. 빗썸 로고와 브랜드 색은 쓰지 않았고 출처는 글자로만 적었습니다.
+
+값을 받는 길은 두 가지입니다.
+
+- 처음 값은 서버에서 받습니다. 화면이 `GET /api/prices` 를 부르면 서버(`prices.js`)가 빗썸 REST API 를 부르고, 그 결과를 15초 동안 메모리에 기억합니다. 빗썸이 3초 안에 답하지 않으면 기다리지 않고 502 와 "지금은 시세를 불러올 수 없어요." 를 돌려줍니다. 키가 필요 없는 공개 API 입니다.
+- 그 뒤로는 브라우저(`public/ticker.js`)가 빗썸 공개 웹소켓에 직접 붙어서, 체결될 때마다 오는 값으로 덮어씁니다. Vercel 함수는 연결을 계속 붙잡고 있을 수 없어서 웹소켓만 브라우저가 직접 붙습니다.
+- 웹소켓이 끊기면 마지막 값을 그대로 두고 제목 옆에 "연결 끊김, 다시 연결 중" 을 띄웁니다. 다시 붙기 전에 기다리는 시간은 1초에서 시작해 30초까지 두 배씩 늘립니다. 끊겨 있는 동안에는 30초마다 서버에서 값을 받아 오고, 서버에서도 못 받으면 시세 칸만 "지금은 시세를 불러올 수 없어요. 충전과 환불은 그대로 됩니다." 로 바뀝니다.
+
+탭이 안 보이면 웹소켓을 끊고 다시 보이면 붙습니다. 가격이 바뀌면 오른 값은 빨강, 내린 값은 파랑으로 1초 동안 깜빡입니다. 움직임 줄이기를 켠 기기에서는 깜빡이지 않습니다. Vercel 에서는 함수 인스턴스마다 메모리가 따로라서 15초 기억도 인스턴스마다 따로 합니다.
+
+빗썸 문서에서 확인한 내용입니다 (2026-12-16).
+
+| 내용 | 값 | 문서 |
+| --- | --- | --- |
+| 현재가 조회 (REST) | `GET https://api.bithumb.com/v1/ticker?markets=KRW-BTC,KRW-ETH,KRW-SOL,KRW-USDT`. 인증 없음. 응답은 배열이고 한 번에 200종목까지 | [현재가 조회](https://apidocs.bithumb.com/reference/%ED%98%84%EC%9E%AC%EA%B0%80-%EC%A1%B0%ED%9A%8C) |
+| 응답에서 쓰는 칸 | `market`, `trade_price`(현재가), `signed_change_rate`(전일 종가와 비교한 등락률. 전일 종가는 한국 시간 0시 기준) | [현재가 조회](https://apidocs.bithumb.com/reference/%ED%98%84%EC%9E%AC%EA%B0%80-%EC%A1%B0%ED%9A%8C) |
+| REST 호출 제한 | Public API 는 현재가, 호가 같은 분류 항목마다 IP 기준 1초에 150번 | [API 요청 수 제한 안내](https://apidocs.bithumb.com/docs/api-%EC%9A%94%EC%B2%AD-%EC%88%98-%EC%A0%9C%ED%95%9C-%EC%95%88%EB%82%B4) |
+| 공개 웹소켓 주소 | `wss://ws-api.bithumb.com/websocket/v1`. 인증 없음 | [개요](https://apidocs.bithumb.com/reference/api-%EB%A0%88%ED%8D%BC%EB%9F%B0%EC%8A%A4) |
+| 웹소켓 구독 요청 | `[{"ticket":"고유한 값"},{"type":"ticker","codes":["KRW-BTC","KRW-ETH","KRW-SOL","KRW-USDT"]},{"format":"DEFAULT"}]` | [요청 방법 및 포맷](https://apidocs.bithumb.com/reference/%EC%9A%94%EC%B2%AD-%ED%8F%AC%EB%A7%B7), [현재가 스트림](https://apidocs.bithumb.com/reference/%ED%98%84%EC%9E%AC%EA%B0%80-ticker) |
+| 웹소켓 연결 제한 | 연결 요청은 IP 기준 1초에 10번. 넘으면 429 가 오고, 계속되면 10분 동안 막힐 수 있음 | [웹소켓 기본 정보](https://apidocs.bithumb.com/reference/%EA%B8%B0%EB%B3%B8-%EC%A0%95%EB%B3%B4) |
+| 웹소켓 연결 유지 | 120초쯤 오가는 데이터가 없으면 서버가 끊음. 끊기면 다시 연결하고 다시 구독. 메시지 순서가 바뀌어 올 수 있음 | [연결 관리](https://apidocs.bithumb.com/reference/%EC%97%B0%EA%B2%B0-%EA%B4%80%EB%A6%AC) |
+
+실제로 불러서 본 값입니다 (2026-12-16).
+
+- REST 를 12시 42분에 불렀을 때 비트코인 61,182,000원, 이더리움 1,913,000원, 솔라나 76,250원, 테더 1,366원이 왔습니다. 응답 헤더의 `x-ratelimit-burst-capacity` 와 `x-ratelimit-replenish-rate` 는 둘 다 150 이었습니다.
+- 없는 종목(`KRW-NOPE1234`)을 물으면 HTTP 200 에 `{"error":{"name":404,"message":"Code not found"}}` 가 왔습니다. 그래서 서버는 응답이 배열인지, 네 종목의 가격과 등락률이 숫자인지를 확인하고 하나라도 어긋나면 시세를 비웁니다.
+- 웹소켓은 붙자마자 네 종목의 값이 `stream_type` `SNAPSHOT` 으로 한 번씩 오고, 그 뒤로는 `REALTIME` 으로 왔습니다. 8초 동안 메시지 10개를 받았습니다. 메시지가 글자가 아닌 바이트로 와서 `TextDecoder` 로 바꿔 읽습니다.
+- 같은 와이파이의 여러 화면이 한꺼번에 다시 붙지 않게, 기다리는 시간을 절반에서 한 배 반 사이로 조금씩 다르게 했습니다. 브라우저에서 연결을 세 번 끊어 보니 0.5초, 0.5초, 1.4초 뒤에 다시 연결을 시작했습니다. 한 화면이 가장 빨리 다시 붙어도 0.5초에 한 번이라 웹소켓 연결 제한(1초에 10번)에 걸리지 않습니다.
+
 ## 예외 상황 시연 방법
 
 충전 화면 왼쪽의 체인 상태 아래에 시연용 스위치가 있습니다. `DEMO_KEY` 를 정해 두면 주소 뒤에 `?demo=그글자` 를 붙인 사람에게만 보입니다. KYC, 준비금, 오늘 발행량 스위치는 체인에 실제 트랜잭션을 보내서 상태를 바꿉니다. Sepolia 에서는 누른 뒤 블록에 들어갈 때까지 기다려야 합니다.
@@ -221,7 +254,9 @@ DB 는 Neon 을 골랐습니다. Vercel Marketplace 에서 프로젝트에 바�
 npm test
 ```
 
-인터넷과 Sepolia 없이 돕니다. 테스트마다 anvil 을 새로 띄우고 KRWS 를 배포하며, DB 는 메모리에서 도는 PGlite, 토스와 카카오는 가짜 응답을 씁니다. Foundry 가 설치돼 있어야 합니다.
+인터넷과 Sepolia 없이 돕니다. 테스트마다 anvil 을 새로 띄우고 KRWS 를 배포하며, DB 는 메모리에서 도는 PGlite, 토스와 카카오와 빗썸은 가짜 응답을 씁니다. Foundry 가 설치돼 있어야 합니다.
+
+테스트는 25개입니다. 참고 시세는 `test/prices.test.js` 의 4개가 확인합니다. 빗썸 호출을 실패하게 바꿨을 때와 빗썸이 답하지 않을 때(3초 뒤 포기) 시세만 502 로 비고, 같은 서버에서 충전과 환불은 끝까지 되는지를 봅니다. 웹소켓 쪽(`public/ticker.js`)은 자동 테스트가 없습니다. 브라우저에서 연결을 일부러 끊고 막아 가며 끊김 표시, 다시 연결, 서버 값으로 물러나기, 빈 상태, 탭을 숨겼을 때 연결을 끊는 것을 손으로 확인했습니다.
 
 ## 스크린샷
 
@@ -272,6 +307,13 @@ npm test
 | Sepolia 안내와 faucet 목록 | https://ethereum.org/en/developers/docs/networks/ |
 | Sepolia 체인 번호 11155111 | https://github.com/eth-clients/sepolia |
 | PublicNode Sepolia RPC | https://ethereum.publicnode.com/?sepolia |
+| 빗썸 현재가 조회 (REST) | https://apidocs.bithumb.com/reference/%ED%98%84%EC%9E%AC%EA%B0%80-%EC%A1%B0%ED%9A%8C |
+| 빗썸 API 요청 수 제한 | https://apidocs.bithumb.com/docs/api-%EC%9A%94%EC%B2%AD-%EC%88%98-%EC%A0%9C%ED%95%9C-%EC%95%88%EB%82%B4 |
+| 빗썸 API 개요 (주소, 인증) | https://apidocs.bithumb.com/reference/api-%EB%A0%88%ED%8D%BC%EB%9F%B0%EC%8A%A4 |
+| 빗썸 웹소켓 현재가 스트림 | https://apidocs.bithumb.com/reference/%ED%98%84%EC%9E%AC%EA%B0%80-ticker |
+| 빗썸 웹소켓 요청 방법 | https://apidocs.bithumb.com/reference/%EC%9A%94%EC%B2%AD-%ED%8F%AC%EB%A7%B7 |
+| 빗썸 웹소켓 연결 관리 | https://apidocs.bithumb.com/reference/%EC%97%B0%EA%B2%B0-%EA%B4%80%EB%A6%AC |
+| 빗썸 웹소켓 기본 정보 (연결 제한) | https://apidocs.bithumb.com/reference/%EA%B8%B0%EB%B3%B8-%EC%A0%95%EB%B3%B4 |
 
 토스 문서에서 확인한 것 가운데 코드에 반영한 내용입니다.
 

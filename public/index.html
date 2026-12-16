@@ -84,6 +84,25 @@
         </div>
       </section>
 
+      <!-- 참고 시세. 종목을 바꾸려면 아래 줄과 서버의 prices.js 를 같이 고친다 -->
+      <section class="card" id="prices">
+        <div class="price-head"><h2 id="price-title">참고 시세</h2><span class="tag" role="status" id="price-state"></span></div>
+        <table class="prices" aria-labelledby="price-title">
+          <thead><tr><th scope="col">코인</th><th scope="col">1개 가격</th><th scope="col">전일 대비</th></tr></thead>
+          <tbody>
+            <tr class="fixed"><th scope="row">KRWS <span>원화 스테이블코인</span></th><td>1원</td><td>고정</td></tr>
+          </tbody>
+          <tbody id="price-rows">
+            <tr data-market="KRW-BTC"><th scope="row">비트코인 <span>BTC</span></th><td>-</td><td>-</td></tr>
+            <tr data-market="KRW-ETH"><th scope="row">이더리움 <span>ETH</span></th><td>-</td><td>-</td></tr>
+            <tr data-market="KRW-SOL"><th scope="row">솔라나 <span>SOL</span></th><td>-</td><td>-</td></tr>
+            <tr data-market="KRW-USDT"><th scope="row">테더 <span>USDT</span></th><td>-</td><td>-</td></tr>
+          </tbody>
+        </table>
+        <p class="note" role="status" id="price-note"></p>
+        <p class="sub">빗썸 원화 마켓의 현재가이고, 전일 대비는 전날 종가와 비교한 값입니다. 참고용 숫자이며 충전 금액 계산에는 쓰지 않습니다. 충전은 언제나 1원에 1 KRWS입니다.</p>
+      </section>
+
       <section class="card" id="advisor" hidden>
         <h2>KRWS 도우미에게 묻기</h2>
         <p class="sub">스테이블코인의 원리, 이 충전소의 상태, 어떤 용도에 써도 될지 물어보세요. Claude가 답하며, 투자 조언이 아니라 학습용 설명입니다.</p>

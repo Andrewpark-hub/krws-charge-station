@@ -1,6 +1,7 @@
 // 충전 화면. 로그인, 금액 고르기, 결제창 열기, 충전 내역과 환불, 시연용 스위치
 import { get, post, follow, sleep, num, shortHash, txLink, say } from './api.js';
 import { setupAdvisor } from './ask.js';
+import { setupPrices } from './ticker.js';
 
 const $ = selector => document.querySelector(selector);
 const el = (tag, props = {}, ...children) => {
@@ -84,6 +85,8 @@ async function init() {
   $('#amounts').firstChild.click();
   $('#app').hidden = false;
   setupAdvisor(config.advisor);
+  // 참고 시세. 여기서 오류가 나도 충전 화면은 그대로 떠야 해서 따로 받는다.
+  try { setupPrices(); } catch {}
 
   // 토스 결제위젯. 스크립트 주소와 함수 이름은 공식 문서에서 확인했다 (2026-12-16).
   // https://docs.tosspayments.com/guides/v2/payment-widget/integration

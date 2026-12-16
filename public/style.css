@@ -31,6 +31,9 @@
   --color-warn-wash: oklch(96% 0.05 85);
   --color-error: oklch(52% 0.19 27);
   --color-error-wash: oklch(95% 0.03 27);
+  /* 시세가 바뀔 때 잠깐 깜빡이는 색. 오르면 빨강, 내리면 파랑 */
+  --color-up: oklch(55% 0.21 27);
+  --color-down: oklch(52% 0.2 262);
   --color-kakao: #fee500;
   --color-kakao-ink: oklch(0% 0 0 / 0.85);
   --shadow-card: 0 1px 2px oklch(21% 0.028 262 / 0.05), 0 8px 24px -12px oklch(21% 0.028 262 / 0.12);
@@ -114,6 +117,30 @@ code { font-family: var(--font-code); font-size: var(--text-sm); word-break: bre
 .stats .bad { background: var(--color-error-wash); }
 .stats .bad dd { color: var(--color-error); }
 
+/* 참고 시세 표. 맨 위 KRWS 줄만 회색 바탕으로 구분한다 */
+.price-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); margin-bottom: var(--space-sm); }
+.price-head h2 { margin: 0; }
+.prices { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.prices th, .prices td { padding: var(--space-sm) var(--space-xs); border-top: 1px solid var(--color-rule); text-align: right; white-space: nowrap; }
+.prices th:first-child { padding-left: var(--space-md); text-align: left; white-space: normal; }
+.prices tr > :last-child { padding-right: var(--space-md); }
+.prices thead th { border-top: 0; padding-block: 0 var(--space-xs); font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); }
+.prices tbody th { font-weight: 700; }
+.prices tbody th span { margin-left: var(--space-2xs); font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); }
+.prices td:nth-child(2) { font-size: var(--text-lg); font-weight: 700; }
+.prices td:last-child { width: 5.5em; color: var(--color-ink-2); }
+.prices .fixed > * { border-top: 0; background: var(--color-paper-2); }
+.prices .fixed > :first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.prices .fixed > :last-child { border-radius: 0 var(--radius) var(--radius) 0; color: var(--color-accent-deep); font-weight: 700; }
+#price-rows tr:first-child > * { border-top: 0; }
+.prices + .note { margin: var(--space-sm) 0; padding: var(--space-lg) var(--space-md); text-align: center; color: var(--color-muted); background: var(--color-paper-2); border-radius: var(--radius); }
+.prices ~ .sub { margin-top: var(--space-sm); }
+/* 가격이 바뀐 순간의 색에서 원래 글자색으로 돌아온다 */
+.prices .up { animation: price-up 1s var(--ease-out); }
+.prices .down { animation: price-down 1s var(--ease-out); }
+@keyframes price-up { from { color: var(--color-up); } }
+@keyframes price-down { from { color: var(--color-down); } }
+
 /* 버튼 */
 button, a.button { display: block; width: 100%; min-height: 52px; border: 0; border-radius: var(--radius); padding: var(--space-sm) var(--space-md); font: inherit; font-weight: 700;
   color: var(--color-accent-ink); background: var(--color-accent); text-align: center; text-decoration: none; cursor: pointer;
@@ -179,9 +206,10 @@ button.link:hover { background: none; color: var(--color-ink); }
 
 /* 주문 상태 배지 */
 .tag { font-size: var(--text-xs); font-weight: 700; padding: var(--space-2xs) var(--space-xs); border-radius: var(--radius-pill); background: var(--color-paper-2); color: var(--color-ink-2); }
-.tag.issued { background: var(--color-accent-wash); color: var(--color-accent-deep); }
-.tag.paid, .tag.issuing, .tag.redeeming, .tag.burned { background: var(--color-warn-wash); color: var(--color-warn); }
+.tag.issued, .tag.live { background: var(--color-accent-wash); color: var(--color-accent-deep); }
+.tag.paid, .tag.issuing, .tag.redeeming, .tag.burned, .tag.wait { background: var(--color-warn-wash); color: var(--color-warn); }
 .tag.rejected, .tag.failed, .tag.canceled { background: var(--color-error-wash); color: var(--color-error); }
+.tag:empty { display: none; }
 
 /* 단계 표시. 대기는 빈 원, 진행 중은 도는 원, 끝나면 체크가 톡 튀어나오고, 실패하면 느낌표 */
 .steps { list-style: none; margin: 0; padding: 0; }
@@ -273,11 +301,17 @@ dl.summary dd.wide { margin-top: calc(-1 * var(--space-xs)); font-family: var(--
   /* 결제위젯이 좁은 칸에서 찌그러지지 않게 휴대폰에서는 카드 안쪽 여백을 줄인다 */
   .card { padding: var(--space-md); }
   .panel { margin-inline: calc(-1 * var(--space-xs)); }
+  /* 시세 표가 카드 밖으로 넘치지 않게 이름 옆의 작은 글자는 숨기고, 양쪽 여백과 가격 글자를 줄인다 */
+  .prices tbody th span { display: none; }
+  .prices th, .prices td { padding-inline: var(--space-2xs); }
+  .prices th:first-child { padding-left: var(--space-sm); white-space: nowrap; }
+  .prices tr > :last-child { padding-right: var(--space-sm); width: auto; }
+  .prices td:nth-child(2) { font-size: var(--text-md); }
   .total strong { font-size: var(--text-3xl); }
 }
 
 /* 움직임을 줄이라고 설정한 사람에게는 도는 원과 튀어나오는 체크를 멈춘 채로 보여 준다. 진행 중이라는 글자는 그대로 나온다 */
 @media (prefers-reduced-motion: reduce) {
-  .now > .mark, .ok > .mark, .fail > .mark, .gain { animation: none; }
+  .now > .mark, .ok > .mark, .fail > .mark, .gain, .prices .up, .prices .down { animation: none; }
   button, a.button { transition: none; }
 }
