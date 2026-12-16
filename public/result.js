@@ -65,9 +65,13 @@ async function show({ status: http, data }, running, pressed) {
     : titles[order?.status] || '아직 끝나지 않았습니다';
 
   if (refused) {
-    say($('#note'), '결제되지 않았습니다. 충전소로 돌아가서 금액 조작을 끄고 다시 시도하세요.');
-    $('#summary-empty').textContent = '결제 승인에서 멈춰서 발행 트랜잭션을 보내지 않았습니다.';
+    // 금액 조작으로 거절된 경우에만 조작을 끄라고 안내한다
+    const tampered = steps.some(step => /주문 금액은/.test(step.text || ''));
+    say($('#note'), tampered ? '결제되지 않았습니다. 충전소로 돌아가서 금액 조작을 끄고 다시 시도하세요.' : '결제되지 않았습니다. 충전소로 돌아가서 다시 시도하세요.');
   }
+  // 발행 트랜잭션이 없는 채로 끝난 주문은 왜 없는지 적는다
+  if (refused || order?.status === 'rejected') $('#summary-empty').textContent = '결제 승인에서 멈춰서 발행 트랜잭션을 보내지 않았습니다.';
+  else if (['failed', 'canceled'].includes(order?.status) && !order.issue_tx) $('#summary-empty').textContent = '발행이 거절돼서 발행 트랜잭션을 보내지 않았습니다.';
   else if (busy) say($('#note'), '끝날 때까지 이 화면을 열어 두세요.');
   else if (working.includes(order?.status)) say($('#note'), (data.message || '') + ' 아직 끝나지 않았습니다. 충전 내역에서 이어서 확인할 수 있습니다.', true);
   else if (data.repeated && pressed && order.status === 'issued') say($('#note'), `이미 처리한 주문입니다. 다시 발행하지 않았습니다. 지금 잔액은 ${num((await get('/api/status')).balance)} KRWS입니다.`);
