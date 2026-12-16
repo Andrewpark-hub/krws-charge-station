@@ -251,6 +251,8 @@ button.link:hover, a.link:hover { background: none; color: var(--color-ink); }
 .amount:first-child { margin-left: 0; }
 .amount:hover { background: var(--color-paper-3); }
 .amount.on, .amount.on:hover { background: var(--color-accent-wash); color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-accent); position: relative; }
+/* 붙어 있는 단추는 옆 단추가 포커스 테두리를 덮지 않게 포커스를 받은 것을 위로 올린다 */
+.amount:focus-visible, .units button:focus-visible { position: relative; z-index: 1; }
 #pay { margin-top: var(--space-sm); font-size: var(--text-lg); white-space: nowrap; }
 #note:not(:empty) { margin-top: var(--space-sm); }
 
@@ -472,6 +474,9 @@ dl.summary dd.wide { margin-top: calc(-1 * var(--space-2xs)); font-family: var(-
 @media (pointer: coarse) {
   :root { --control: 44px; }
   button.coin, .tabs button, .units button, .amount, .strip .small, .check, .guide summary { min-height: 44px; }
+  .fields input:not([type="checkbox"]) { height: 44px; }
+  .brand, .menu a { min-height: 44px; }
+  .menu a { display: inline-flex; align-items: center; }
 }
 
 /* 움직임을 줄이라고 설정한 사람에게는 시세 띠를 세우고, 깜빡임과 도는 원, 튀어나오는 체크를 멈춘 채로 보여 준다. 진행 중이라는 글자는 그대로 나온다 */
