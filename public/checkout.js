@@ -288,7 +288,10 @@ async function loadOrders() {
 
 // 탭을 바꾼다. 위 메뉴의 같은 이름 링크에도 지금 보는 탭이라고 표시하고, 고른 탭을 이 브라우저 탭에 기억해 둔다.
 function setTab(name) {
-  for (const tab of document.querySelectorAll('.panel [role=tab]')) tab.setAttribute('aria-selected', tab.dataset.tab === name);
+  for (const tab of document.querySelectorAll('.panel [role=tab]')) {
+    tab.setAttribute('aria-selected', tab.dataset.tab === name);
+    tab.tabIndex = tab.dataset.tab === name ? 0 : -1; // 선택된 탭만 Tab 키로 들어가게 맞춘다
+  }
   for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== 'view-' + name;
   for (const link of document.querySelectorAll('.menu [data-tab]')) link.toggleAttribute('aria-current', link.dataset.tab === name);
   sessionStorage.setItem('tab', name);
