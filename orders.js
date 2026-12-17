@@ -74,6 +74,9 @@ const tables = [
 // refund_stuck 은 소각은 됐는데 토스가 결제 취소를 거절해서 사람이 직접 돌려줘야 하는 주문이다.
 const UNSETTLED = "('paid', 'issuing', 'issued', 'failed', 'redeeming', 'burned', 'refund_stuck')";
 
+// 소각은 됐는데 돈이 아직 안 나간 상태. refund_stuck 은 환불 고치는 쪽 브랜치에서 생기고, 없으면 0건으로 센다.
+const STUCK_AFTER_BURN = ['burned', 'refund_stuck'];
+
 // 내역 탭의 상태 필터. 이름은 화면과 주소(?status=)에서 같이 쓴다.
 // 지금 쓰는 환불정책 버전. public/refund.html 의 "버전 v1" 과 같이 올린다.
 export const POLICY_VERSION = 'refund-v1';
@@ -212,6 +215,23 @@ export function openOrders(db) {
          WHERE kakao_id = $1 AND mode = $2 AND status IN ${UNSETTLED.replace(')', ", 'refunded')")}
          AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul'`, [kakaoId, mode]);
       return row.total;
+    },
+    // 운영 화면의 대조 값. 시연 지갑 잔액과 맞춰 볼 "환불 안 한 주문(issued) 합계",
+    // 소각은 됐는데 환불이 끝나지 않은 주문(STUCK_AFTER_BURN)의 건수·금액·주문번호 앞 8글자,
+    // 10분 넘게 redeeming 인 주문 수. 주문번호는 앞 8글자만 꺼내고 주문한 사람은 꺼내지 않는다.
+    async reconcile(mode) {
+      const held = await one("SELECT COALESCE(sum(amount), 0)::int AS total FROM krws_orders WHERE mode = $1 AND status = 'issued'", [mode]);
+      const burned = (await db.query(
+        'SELECT left(order_id, 8) AS short, amount FROM krws_orders WHERE mode = $1 AND status = ANY($2) ORDER BY created_at DESC', [mode, STUCK_AFTER_BURN])).rows;
+      // 소각을 요청한 시각은 krws_sent 에 있다. 없으면 주문 시각으로 대신한다.
+      const slow = await one(
+        `SELECT count(*)::int AS n FROM krws_orders o LEFT JOIN krws_sent s ON s.order_id = o.order_id AND s.kind = 'redeem'
+         WHERE o.mode = $1 AND o.status = 'redeeming' AND COALESCE(s.created_at, o.created_at) < now() - interval '10 minutes'`, [mode]);
+      return {
+        held: held.total,
+        burnedOnly: { count: burned.length, amount: burned.reduce((sum, row) => sum + row.amount, 0), ids: burned.slice(0, 5).map(row => row.short) },
+        slowRedeeming: slow.n,
+      };
     },
     // 최근 24시간 동안 이 사람이 도우미에게 한 질문 수. 세기만 하고 적지는 않는다.
     async askedToday(kakaoId) {
