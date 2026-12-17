@@ -2,6 +2,7 @@
 // 결제 뒤 돌아온 3단 화면의 가운데 칸(checkout.js)과 결과 화면(result.js)이 같이 쓴다.
 // 서버에 같은 요청을 끝날 때까지 다시 보내고, 응답이 올 때마다 화면을 고친다.
 import { get, follow, sleep, num, short, txLink, say } from './api.js';
+import { refundStuck, tossMessage } from './rules.js';
 
 const names = ['결제 승인', '준비금 확인', 'KRWS 발행', '잔액 반영'];
 const working = ['created', 'paid', 'issuing', 'failed']; // 서버가 할 일이 남은 상태
@@ -37,6 +38,7 @@ export function stepsPanel(withChain, actions) {
     <div class="actions">
       <p class="note" role="status"></p>
       ${actions}
+      <button class="small resume-refund" hidden>환불 이어서 하기</button>
       <button class="small repeat" hidden>같은 주문으로 다시 요청</button>
       <p class="sub repeat-hint" hidden>같은 주문을 한 번 더 보내도 다시 발행되지 않는지 확인합니다.</p>
     </div>`;
@@ -46,9 +48,12 @@ export function stepsPanel(withChain, actions) {
 
 // 토스 결제창에서 결제를 마치지 못하고 돌아왔을 때. 주소에 code 와 message 가 붙어 온다.
 export function showUnpaid(root, query) {
-  root.querySelector('.title').textContent = '결제를 마치지 못했습니다';
+  const code = query.get('code');
+  const toss = tossMessage(code, query.get('message'));
+  root.querySelector('.title').textContent = toss.cancel ? '결제를 취소했습니다' : '결제를 마치지 못했습니다';
   root.querySelector('.summary-empty').textContent = '결제를 마치지 않아서 발행 트랜잭션을 보내지 않았습니다.';
-  say(root.querySelector('.note'), `${query.get('message') || ''} (${query.get('code')})`);
+  // 직접 취소한 것은 오류가 아니다. 알려 둔 코드는 한글 안내만, 모르는 코드는 코드도 같이 적는다.
+  say(root.querySelector('.note'), toss.known ? toss.text : `${toss.text} (${code})`, !toss.cancel);
 }
 
 // 주문 하나를 끝까지 진행하면서 단계를 채운다. body 는 /api/confirm 에 보낼 { orderId, paymentKey, amount } 다.
@@ -131,6 +136,7 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
     if (refused || order?.status === 'rejected') $('.summary-empty').textContent = '결제 승인에서 멈춰서 발행 트랜잭션을 보내지 않았습니다.';
     else if (['failed', 'canceled'].includes(order?.status) && !order.issue_tx) $('.summary-empty').textContent = '발행이 거절돼서 발행 트랜잭션을 보내지 않았습니다.';
     else if (busy) say(note, '끝날 때까지 이 화면을 열어 두세요.');
+    else if (refundStuck.includes(order?.status)) say(note, '환불이 아직 끝나지 않았습니다. 아래 단추로 이어서 끝낼 수 있습니다.');
     else if (working.includes(order?.status)) say(note, (data.message || '') + ' 아직 끝나지 않았습니다. 충전 내역에서 이어서 확인할 수 있습니다.', true);
     else if (data.repeated && pressed && order.status === 'issued') say(note, `이미 처리한 주문입니다. 다시 발행하지 않았습니다. 지금 잔액은 ${num((await get('/api/status?fresh=1')).balance)} KRWS입니다.`);
     // 같은 successUrl 로 새로고침해 끝난 주문을 다시 열면 누르지 않아도 이 안내를 보여 준다
@@ -154,7 +160,8 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
     // 충전이 끝난 주문만 환불하러 갈 수 있다
     if ($('.to-refund')) $('.to-refund').hidden = busy || order?.status !== 'issued';
     // 끝난 주문은 같은 요청을 다시 보내 볼 수 있다. 중복 발행이 막히는지 확인하는 버튼이다.
-    $('.repeat').hidden = $('.repeat-hint').hidden = busy || refused || !order || working.includes(order.status);
+    $('.resume-refund').hidden = !refundStuck.includes(order?.status);
+    $('.repeat').hidden = $('.repeat-hint').hidden = busy || refused || !order || working.includes(order.status) || refundStuck.includes(order.status);
     onUpdate(order, busy);
   }
 
@@ -171,6 +178,20 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
     $('.repeat').disabled = false;
   }
   $('.repeat').onclick = () => run(true);
+  // 환불이 중간에 멈춘 주문(redeeming, burned)은 서버의 환불 요청을 다시 보내서 끝낸다. 이미 보낸 소각은 다시 보내지 않는다.
+  const doing = { redeeming: '소각을 블록에서 확인하는 중입니다', burned: '결제를 취소하는 중입니다' };
+  $('.resume-refund').onclick = async () => {
+    $('.resume-refund').disabled = true;
+    const last = await follow('/api/refund', { orderId: body.orderId }, refundStuck, ({ data }) => {
+      say($('.note'), (doing[data.order?.status] || '환불을 이어서 진행하는 중입니다') + '. 끝날 때까지 이 화면을 열어 두세요.');
+    }, stopped);
+    if (stopped()) return;
+    $('.resume-refund').disabled = false;
+    // 저장된 주문을 다시 읽어서 제목과 소각 트랜잭션을 고친다
+    await run(false);
+    if (last.data.order?.status === 'refunded') say($('.note'), '소각을 확인한 뒤 결제를 취소했습니다.');
+    else say($('.note'), last.data.message || '아직 끝나지 않았습니다. 다시 눌러 주세요.', true);
+  };
   paint(0, 'now', '진행 중입니다');
   return run(false);
 }
