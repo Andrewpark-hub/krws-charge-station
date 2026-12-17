@@ -1,5 +1,6 @@
 // 로그인 입구. 아이디 로그인, 회원가입, 비밀번호 찾기 탭과 카카오 로그인 버튼.
-import { post, arrowTabs } from './api.js';
+import { post } from './api.js';
+import { tabKeys } from './tabs.js';
 
 const $ = selector => document.querySelector(selector);
 const forms = ['signin', 'signup', 'reset'];
@@ -70,7 +71,7 @@ export function setupGate(me) {
   if (new URLSearchParams(location.search).has('login')) $('#login-note').textContent = '로그인하지 못했습니다. 다시 시도해 주세요.';
 
   for (const tab of document.querySelectorAll('[data-gate]')) tab.onclick = () => setTab(tab.dataset.gate);
-  arrowTabs($('.gate-card .tabs'));
+  tabKeys($('.gate-card .tabs'));
   // 비밀번호 확인 칸을 고쳐 쓰면 앞에서 띄운 알림을 지운다
   for (const field of document.querySelectorAll('.gate-card [name=again], .gate-card [name=loginId]')) field.oninput = () => field.setCustomValidity('');
   // 탈퇴하고 돌아온 사람에게는 지웠는지, 기록을 남기고 신청만 받았는지 알려 준다
