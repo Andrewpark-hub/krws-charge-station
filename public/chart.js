@@ -175,7 +175,7 @@ function showCompare() {
   if (note.hidden || supply === null || dbTotal === null) return say(note, '');
   if (supply === dbTotal) return say(note, `체인 총 발행량 ${num(supply)} KRWS와 충전 기록 합계 ${num(dbTotal)} KRWS가 같습니다.`);
   say(note, `체인 총 발행량은 ${num(supply)} KRWS인데 충전 기록 합계는 ${num(dbTotal)} KRWS입니다. ${num(Math.abs(supply - dbTotal))} KRWS 차이가 납니다. ` +
-    '방금 충전하거나 환불했다면 몇 초 뒤 같아집니다. 계속 다르면 시연용 스위치로 발행했거나 기록이 체인과 맞지 않는 것입니다.', true);
+    '방금 충전하거나 환불하거나 시연용으로 썼다면 몇 초 뒤 같아집니다. 계속 다르면 시연용 스위치로 발행했거나 기록이 체인과 맞지 않는 것입니다.', true);
 }
 
 // checkout.js 가 체인 상태를 읽을 때마다 총 발행량을 넘겨 준다
@@ -207,7 +207,7 @@ function select(name) {
   showCompare();
   if (market === 'KRWS') {
     showSupplyHead();
-    $('#chart-kind').textContent = '이 화면에서 끝난 충전과 환불이 한 번 일어날 때마다 발행량이 어떻게 바뀌었는지 그린 선입니다. 빨간 화살표가 충전(발행), 파란 화살표가 환불(소각)입니다. 시연용 스위치로 발행한 수량은 이 선에 들어가지 않습니다.';
+    $('#chart-kind').textContent = '이 화면에서 끝난 충전과 환불이 한 번 일어날 때마다 발행량이 어떻게 바뀌었는지 그린 선입니다. 빨간 화살표가 충전(발행), 파란 화살표가 환불이나 시연 사용(소각)입니다. 시연용 스위치로 발행한 수량은 이 선에 들어가지 않습니다.';
   } else {
     $('#coin-last .unit').textContent = '원';
     show(market);

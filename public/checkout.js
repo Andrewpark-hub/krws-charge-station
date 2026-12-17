@@ -9,7 +9,8 @@ import { setupGate, askConsent } from './gate.js';
 import { trialOf, trialNote, setupTrial } from './demo.js';
 import { setupAmount, clearCustom } from './amount.js';
 import { setupHistory } from './history.js';
-import { refundStuck, stuckOrders, chargeBlock, tossMessage, withdrawText, refundStepStates } from './rules.js';
+import { setupSpend } from './spend.js';
+import { refundStuck, stuckOrders, chargeBlock, tossMessage, withdrawText, refundStepStates, leftOf, refundText, spentText } from './rules.js';
 import { appendWatchButton } from './wallet.js';
 import { toggleLimitConfirm, clearLimitConfirm, hasLimitConfirm } from './limit-confirm.js';
 
@@ -29,6 +30,7 @@ const demoKey = new URLSearchParams(location.search).get('demo');
 let config, status, amount, mock, local, refreshToday;
 let orders = [];
 let historyTab; // 내역 탭(history.js). 브라우저의 history 와 이름이 겹치지 않게 한다
+let spendTab;   // 사용 탭(spend.js)
 const running = {}; // 지금 환불을 진행 중인 주문번호
 let confirming = null; // 환불 확인을 기다리는 주문번호
 let reason = ''; // 환불 확인 칸에서 고른 사유. 비어 있으면 고르지 않은 것이다
@@ -68,7 +70,14 @@ async function init() {
   $('#info-max').textContent = num(config.maxAmount) + '원';
   $('#info-daily').textContent = short(config.dailyLimit) + ' KRWS (모든 사용자 합계)';
 
-  // 탭. 충전, 환불, 내역 중 하나만 보인다. 위 메뉴의 충전, 내역 링크도 같은 탭을 연다.
+  // 사용 탭(시연용 "가맹점에서 쓰기"). 쓰고 나면 지갑 잔액, 충전마다 남은 금액, 최근 목록이 바뀌므로 새로 읽는다.
+  // 탈퇴를 신청한 사람은 쓸 수 없다. 서버도 받지 않는다.
+  spendTab = setupSpend(config, me.left ? '탈퇴를 신청한 계정이라 KRWS를 쓸 수 없습니다. 남은 충전은 환불할 수 있습니다.' : '', () => {
+    loadStatus().catch(() => {});
+    loadOrders().catch(() => {});
+    loadFeed();
+  });
+  // 탭. 충전, 사용, 환불, 내역 중 하나만 보인다. 위 메뉴의 충전, 내역 링크도 같은 탭을 연다.
   for (const tab of document.querySelectorAll('[data-tab]')) tab.onclick = () => setTab(tab.dataset.tab);
   arrowTabs($('.panel .tabs'));
   // 충전하고 결과 화면에서 돌아와도 보던 탭이 그대로 열리게 한다. 탈퇴를 신청한 사람은 환불 탭부터 연다.
@@ -345,6 +354,8 @@ async function loadOrders() {
   if (refreshToday) refreshToday().catch(() => {});
   historyTab ??= setupHistory(order => orderItem(order, false));
   historyTab.reload(reply);
+  // 충전이 끝나면 내 남은 KRWS 가 늘어난다. 사용 탭의 숫자도 같이 맞춘다.
+  spendTab?.reload();
 }
 
 // 탭을 바꾼다. 위 메뉴의 같은 이름 링크에도 지금 보는 탭이라고 표시하고, 고른 탭을 이 브라우저 탭에 기억해 둔다.
@@ -356,6 +367,8 @@ function setTab(name) {
   for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== 'view-' + name;
   for (const link of document.querySelectorAll('.menu [data-tab]')) link.toggleAttribute('aria-current', link.dataset.tab === name);
   sessionStorage.setItem('tab', name);
+  // 충전이나 환불을 하면 남은 KRWS 가 바뀌므로 사용 탭을 열 때마다 다시 읽는다
+  if (name === 'spend') spendTab?.reload();
 }
 
 // 주문 한 줄. withRefund 가 참이면 환불 버튼과 환불 단계를 같이 보여 준다.
@@ -374,13 +387,18 @@ function orderItem(order, withRefund) {
   if (order.trial) item.querySelector('.tag').after(' ', el('span', { className: 'tag trial', textContent: '체험' }));
   if (order.reason) item.append(el('p', { className: 'sub', textContent: order.reason }));
   if (order.refund_reason) item.append(el('p', { className: 'sub', textContent: '환불 사유: ' + order.refund_reason }));
+  // 시연용으로 쓴 적이 있는 충전에는 쓴 금액과 남은 금액(환불했으면 환불 금액)을 보여 준다
+  if (spentText(order)) item.append(el('p', { className: 'sub', textContent: spentText(order) }));
   if (withRefund) {
     // 아직 환불하지 않은 충전에는 청약철회 기간(D-n, 마감 시각)을 보여 준다
     if (order.status === 'issued') item.append(el('p', { className: 'sub', textContent: withdrawText(order) }));
     // 환불 중이거나 결제 취소에서 멈춘 주문은 세 단계가 어디까지 왔는지 보여 준다.
     if (running[id] || ['redeeming', 'burned', 'refund_stuck'].includes(order.status)) item.append(refundSteps(order, running[id]));
     if (messages[id]) item.append(el('p', { className: 'note' + (messages[id].error ? ' error' : ''), textContent: messages[id].text }));
-    if (refunding.includes(order.status) && !running[id]) {
+    // 다 쓴 충전은 환불할 KRWS 가 없어서 버튼을 두지 않는다. 서버도 409 로 거절한다.
+    const usedUp = order.status === 'issued' && leftOf(order) === 0;
+    if (usedUp) item.append(el('p', { className: 'sub', textContent: '이 충전은 모두 사용했어요. 환불할 KRWS가 남아 있지 않습니다.' }));
+    if (refunding.includes(order.status) && !running[id] && !usedUp) {
       const kycBlocked = order.status === 'issued' && Boolean(status && !status.kyc);
       const row = item.querySelector('.row');
       if (confirming !== id || kycBlocked) {
@@ -408,13 +426,15 @@ function orderItem(order, withRefund) {
         const cancel = el('button', { className: 'small', textContent: '취소' });
         cancel.onclick = () => { confirming = null; drawOrders(); };
         row.append(cancel);
-        const burn = el('button', { className: 'small danger', textContent: `${num(order.amount)} KRWS 소각하고 환불`, disabled: true });
+        // 환불 금액은 입력받지 않는다. 이 충전에서 쓰고 남은 만큼이고, 서버가 다시 세어 그만큼만 소각하고 결제를 취소한다.
+        const burn = el('button', { className: 'small danger', textContent: `${num(leftOf(order))} KRWS 소각하고 환불`, disabled: true });
         burn.onclick = () => { confirming = null; refund(id, reason); };
         setTimeout(() => { burn.disabled = false; }, 700);
         // 사유는 고르지 않아도 환불된다
         const pick = el('select', { id: 'refund-reason-' + id, onchange: () => { reason = pick.value; } },
           el('option', { value: '', textContent: '선택 안 함' }), ...config.refundReasons.map(text => el('option', { value: text, textContent: text, selected: text === reason })));
-        item.append(el('div', { className: 'confirm' }, el('p', { className: 'sub', textContent: '소각은 되돌릴 수 없습니다.' }),
+        item.append(el('div', { className: 'confirm' }, el('p', { className: 'sub refund-amount', textContent: refundText(order) }),
+          el('p', { className: 'sub', textContent: '소각은 되돌릴 수 없습니다.' }),
           el('label', { className: 'sub reason' }, '환불 사유(선택) ', pick), burn));
       }
     }

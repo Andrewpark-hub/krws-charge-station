@@ -24,7 +24,7 @@ test('주문: agree 가 true 면 동의 시각과 환불정책 버전이 주문�
   assert.equal(reply.status, 201);
   const row = (await db.query('SELECT order_agreed_at, policy_version FROM krws_orders WHERE order_id = $1', [reply.data.orderId])).rows[0];
   assert.equal(row.policy_version, POLICY_VERSION);
-  assert.equal(POLICY_VERSION, 'refund-v1');
+  assert.equal(POLICY_VERSION, 'refund-v2'); // 쓰고 남은 만큼 환불하는 내용을 넣으면서 올렸다
   // 방금 동의한 시각이어야 한다 (DB 시계와 몇 초 안쪽)
   assert.ok(Math.abs(new Date(row.order_agreed_at).getTime() - before) < 10000);
 });
@@ -59,7 +59,7 @@ test('충전 화면: 결제 버튼 위에 환불 안내 상자와 체크 안 된
   assert.doesNotMatch(html.match(/<input type="checkbox" id="agree"[^>]*>/)[0], /checked/);
   assert.ok(html.includes('주문 내용(금액, 받을 KRWS)과 위 환불 조건을 확인했고 결제에 동의합니다.'));
   const text = html.slice(box, check);
-  for (const phrase of ['7일이 청약철회 기간', '남은 KRWS는 환불할 수 있습니다', '환불 탭', '[환불하기]', '소각은 되돌릴 수 없습니다', '오늘 충전 한도는 다시 늘어나지 않습니다', '3영업일 안에 처리하는 것을 목표로 합니다', '테스트 결제', '실제 돈은 나가지 않습니다', 'href="/refund.html"']) {
+  for (const phrase of ['7일이 청약철회 기간', '남은 KRWS는 환불할 수 있습니다', '그 충전에서 쓰고 남은 만큼만 환불합니다', '환불 탭', '[환불하기]', '소각은 되돌릴 수 없습니다', '오늘 충전 한도는 다시 늘어나지 않습니다', '3영업일 안에 처리하는 것을 목표로 합니다', '테스트 결제', '실제 돈은 나가지 않습니다', 'href="/refund.html"']) {
     assert.ok(text.includes(phrase), phrase);
   }
   // 정책에 없는 약속이나 재 보지 않은 숫자는 쓰지 않는다
@@ -68,7 +68,7 @@ test('충전 화면: 결제 버튼 위에 환불 안내 상자와 체크 안 된
 
 test('환불 안내 상자의 말이 환불정책 페이지에도 그대로 있다', () => {
   const refund = readPublic('refund.html');
-  for (const phrase of ['7일', '청약철회 기간', '남은 KRWS는 환불할 수 있어요', '소각은 되돌릴 수 없습니다', '오늘 충전 한도는 다시 늘어나지 않습니다', '3영업일 안에 처리하는 것을 목표로 합니다', '테스트 결제라 보통 바로 끝납니다']) {
+  for (const phrase of ['7일', '청약철회 기간', '남은 KRWS는 환불할 수 있어요', '그 충전에서 쓰고 남은 만큼만 환불합니다', '소각은 되돌릴 수 없습니다', '오늘 충전 한도는 다시 늘어나지 않습니다', '3영업일 안에 처리하는 것을 목표로 합니다', '테스트 결제라 보통 바로 끝납니다']) {
     assert.ok(refund.includes(phrase), phrase);
   }
 });
