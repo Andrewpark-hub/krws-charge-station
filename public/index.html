@@ -273,6 +273,12 @@
         <p class="total" aria-live="polite"><strong id="balance">-</strong> KRWS</p>
         <p class="sub">로그인한 모든 사람이 같이 쓰는 지갑입니다.</p>
         <p class="wallet sub" id="wallet"></p>
+        <!-- 로그인한 내 주문만 센 값. history.js 가 채운다 -->
+        <dl class="mine" id="mine" hidden>
+          <div><dt>내 누적 충전</dt><dd id="mine-charged">-</dd></div>
+          <div><dt>환불</dt><dd id="mine-refunded">-</dd></div>
+          <div><dt>환불하지 않은 보유분</dt><dd id="mine-held">-</dd></div>
+        </dl>
       </div>
       <!-- 탈퇴를 신청한 사람에게만 보인다. 어느 탭을 열어도 보이게 탭 위에 둔다 -->
       <p class="note error left-note" id="left-note" hidden><span>탈퇴를 신청한 계정이라 새로 충전할 수 없습니다. 남은 충전을 환불한 뒤 <a href="/account.html">내 정보</a>에서 탈퇴를 마치세요.</span></p>
@@ -338,8 +344,17 @@
       </div>
 
       <div class="view" id="view-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+        <div class="history-bar">
+          <div class="filters" id="filters" role="group" aria-label="내역 거르기">
+            <button class="small" data-status="" aria-pressed="true">전체</button>
+            <button class="small" data-status="done" aria-pressed="false">충전 완료</button>
+            <button class="small" data-status="refund" aria-pressed="false">환불</button>
+            <button class="small" data-status="fail" aria-pressed="false">실패</button>
+          </div>
+          <a class="small" id="csv" href="/api/orders.csv" download>CSV 내려받기</a>
+        </div>
         <ul class="history" id="history"><li class="sub">불러오는 중</li></ul>
-        <button class="small" id="more" hidden>내역 더 보기</button>
+        <button class="small" id="more" hidden>더 보기</button>
       </div>
     </section>
   </div>

@@ -6,6 +6,7 @@ import { setupChart, tick, setTotalSupply } from './chart.js';
 import { setupFeed, load as loadFeed } from './feed.js';
 import { stepsPanel, showUnpaid, trackOrder } from './steps.js';
 import { setupGate } from './gate.js';
+import { setupHistory } from './history.js';
 
 const $ = selector => document.querySelector(selector);
 const el = (tag, props = {}, ...children) => {
@@ -22,7 +23,7 @@ const refunding = ['issued', 'redeeming', 'burned']; // 환불이 아직 안 끝
 const demoKey = new URLSearchParams(location.search).get('demo');
 let config, status, amount, mock, local;
 let orders = [];
-let showAll = false; // 충전 내역을 전부 볼지, 최근 3건만 볼지
+let history; // 내역 탭(history.js)
 const running = {}; // 지금 환불을 진행 중인 주문번호
 let confirming = null; // 환불 확인을 기다리는 주문번호
 const messages = {}; // 주문번호별 환불 결과 문구
@@ -128,7 +129,6 @@ async function init() {
   };
   // 펼쳐 둔 채로 충전하고 돌아오면 다시 펼쳐 둔다
   if (sessionStorage.getItem('demo') && !$('#demo').hidden) $('#demo-toggle').click();
-  $('#more').onclick = () => { showAll = !showAll; drawOrders(); };
   // 다른 사람이 같은 지갑으로 충전했을 수 있으니 화면으로 돌아올 때 잔액을 다시 읽는다.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadStatus(); });
   // 다른 사람이 스위치를 누르거나 충전하면 체인 상태가 바뀐다. 10초마다 다시 읽어서 경고와 숫자를 맞춘다.
@@ -282,8 +282,11 @@ async function flip(name) {
 
 // 충전 내역
 async function loadOrders() {
-  orders = (await get('/api/orders')).orders;
+  const reply = await get('/api/orders');
+  orders = reply.orders;
   drawOrders();
+  history ??= setupHistory(order => orderItem(order, false));
+  history.reload(reply);
 }
 
 // 탭을 바꾼다. 위 메뉴의 같은 이름 링크에도 지금 보는 탭이라고 표시하고, 고른 탭을 이 브라우저 탭에 기억해 둔다.
@@ -348,12 +351,8 @@ function orderItem(order, withRefund) {
 // 방금 환불을 끝낸 주문은 결과 문구가 보이게 이 화면을 떠날 때까지 환불 탭에 남긴다.
 function drawOrders() {
   const empty = text => el('li', { className: 'empty', textContent: text });
-  const shownOrders = showAll ? orders : orders.slice(0, 5);
-  $('#history').replaceChildren(...(orders.length ? shownOrders.map(order => orderItem(order, false)) : [empty('아직 충전 내역이 없습니다.')]));
   const refundable = orders.filter(order => refunding.includes(order.status) || messages[order.order_id]);
   $('#refund-list').replaceChildren(...(refundable.length ? refundable.map(order => orderItem(order, true)) : [empty('환불할 수 있는 충전이 없습니다. 내가 충전한 것만 여기에 나옵니다.')]));
-  $('#more').hidden = orders.length <= 5;
-  $('#more').textContent = showAll ? '최근 5건만 보기' : `전체 ${orders.length}건 보기`;
 }
 
 // 환불의 세 단계. 소각이 블록에서 확인된 뒤에만 결제 취소로 넘어간다.
@@ -381,6 +380,7 @@ async function refund(id) {
   if (last.data.order?.status === 'refunded') {
     await loadStatus();
     messages[id] = { text: `소각을 확인한 뒤 결제를 취소했습니다. 잔액 ${num(before)} → ${num(status.balance)} KRWS` };
+    history.reload();
   } else {
     messages[id] = { text: last.data.message || '아직 끝나지 않았습니다. 다시 눌러 주세요.', error: true };
   }

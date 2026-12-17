@@ -32,7 +32,8 @@ const tables = [
   `ALTER TABLE krws_orders
     ADD COLUMN IF NOT EXISTS paid_at timestamptz,
     ADD COLUMN IF NOT EXISTS issued_at timestamptz,
-    ADD COLUMN IF NOT EXISTS burned_at timestamptz`,
+    ADD COLUMN IF NOT EXISTS burned_at timestamptz,
+    ADD COLUMN IF NOT EXISTS pay_method text`,
   // 도우미에게 질문한 기록. 한 사람이 하루에 물을 수 있는 횟수를 세는 데 쓴다.
   `CREATE TABLE IF NOT EXISTS krws_questions (
     kakao_id text NOT NULL,
@@ -43,6 +44,13 @@ const tables = [
 // 정산이 아직 안 끝난 주문 상태. 결제는 됐는데 발행을 기다리거나, KRWS 를 갖고 있거나(환불 안 함),
 // 환불이나 결제 취소가 진행 중인 것이다. created(결제 전), rejected, canceled, refunded 는 돈이 남아 있지 않다.
 const UNSETTLED = "('paid', 'issuing', 'issued', 'failed', 'redeeming', 'burned')";
+
+// 내역 탭의 상태 필터. 이름은 화면과 주소(?status=)에서 같이 쓴다.
+export const filters = {
+  done: ['issued'],
+  refund: ['redeeming', 'burned', 'refunded'],
+  fail: ['rejected', 'failed', 'canceled'],
+};
 
 export function openOrders(db) {
   const one = async (sql, values) => (await db.query(sql, values)).rows[0];
@@ -55,12 +63,21 @@ export function openOrders(db) {
     add: (orderId, amount, mode, kakaoId) =>
       one('INSERT INTO krws_orders (order_id, amount, mode, kakao_id) VALUES ($1, $2, $3, $4) RETURNING *', [orderId, amount, mode, kakaoId]),
     find: orderId => one('SELECT * FROM krws_orders WHERE order_id = $1', [String(orderId)]),
-    // 내 주문 가운데 결제까지 간 것만 최근 순으로 보여 준다.
-    async list(kakaoId, mode) {
-      return (await db.query(
-        "SELECT * FROM krws_orders WHERE kakao_id = $1 AND mode = $2 AND status <> 'created' ORDER BY created_at DESC LIMIT 30",
-        [kakaoId, mode])).rows;
+    // 내 주문 가운데 결제까지 간 것만 최근 순으로 보여 준다. group 은 내역 탭의 필터(filters 의 이름), offset 은 건너뛸 개수다.
+    // 한 건 더 읽어서 다음 쪽이 있는지 알려 준다.
+    async list(kakaoId, mode, { group, offset = 0, limit = 30 } = {}) {
+      const states = filters[group];
+      const rows = (await db.query(
+        `SELECT * FROM krws_orders WHERE kakao_id = $1 AND mode = $2 AND status <> 'created'${states ? ' AND status = ANY($5)' : ''}
+         ORDER BY created_at DESC, order_id LIMIT $3 OFFSET $4`,
+        [kakaoId, mode, limit + 1, offset, ...(states ? [states] : [])])).rows;
+      return { orders: rows.slice(0, limit), more: rows.length > limit };
     },
+    // 내 누적 충전(발행까지 간 주문)과 환불한 금액. 환불하지 않은 보유분은 unsettled 로 따로 구한다.
+    totals: (kakaoId, mode) => one(
+      `SELECT COALESCE(sum(amount) FILTER (WHERE status = ANY($3)), 0)::int AS charged,
+              COALESCE(sum(amount) FILTER (WHERE status = 'refunded'), 0)::int AS refunded
+       FROM krws_orders WHERE kakao_id = $1 AND mode = $2`, [kakaoId, mode, ['issued', 'redeeming', 'burned', 'refunded']]),
     // 상태가 from 인 주문만 고치고, 고친 주문을 돌려준다.
     // 다른 요청이 먼저 상태를 바꿨으면 아무것도 고치지 않고 undefined 를 돌려준다.
     update(orderId, from, fields) {
