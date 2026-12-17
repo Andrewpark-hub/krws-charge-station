@@ -6,6 +6,9 @@ import { setupChart, tick, setTotalSupply } from './chart.js';
 import { setupFeed, load as loadFeed } from './feed.js';
 import { stepsPanel, showUnpaid, trackOrder } from './steps.js';
 import { setupGate } from './gate.js';
+import { refundStuck, stuckOrders, chargeBlock, tossMessage } from './rules.js';
+import { appendWatchButton } from './wallet.js';
+import { toggleLimitConfirm, clearLimitConfirm, hasLimitConfirm } from './limit-confirm.js';
 
 const $ = selector => document.querySelector(selector);
 const el = (tag, props = {}, ...children) => {
@@ -26,6 +29,10 @@ let showAll = false; // 충전 내역을 전부 볼지, 최근 3건만 볼지
 const running = {}; // 지금 환불을 진행 중인 주문번호
 let confirming = null; // 환불 확인을 기다리는 주문번호
 const messages = {}; // 주문번호별 환불 결과 문구
+let payReady = false; // 결제위젯이 뜨고 충전할 수 있는 회원이면 참
+let paying = false;   // 주문을 만들고 결제창을 여는 중이면 참
+// 결제를 마치고 돌아온 주문이면 가운데 칸에서 진행 중이라 위쪽 알림 배너에서는 뺀다
+let tracking = new URLSearchParams(location.search).get('orderId');
 
 async function init() {
   // 로그인 안 했으면 로그인 입구만 보여 준다.
@@ -47,6 +54,7 @@ async function init() {
     ? el('a', { href: 'https://sepolia.etherscan.io/address/' + config.user, target: '_blank', rel: 'noreferrer' }, el('code', { textContent: shortHash(config.user) }))
     : el('code', { textContent: shortHash(config.user) });
   $('#wallet').replaceChildren('시연용 지갑 ', address);
+  appendWatchButton($('#wallet'), config);
   $('#info-network').textContent = local ? '로컬 연습 체인 (anvil)' : 'Sepolia 테스트넷';
   // 입금 정보. 금액은 서버가 정한 세 가지 가운데 가장 작은 것과 큰 것이다.
   $('#info-min').textContent = num(Math.min(...config.amounts)) + '원';
@@ -88,7 +96,8 @@ async function init() {
   } catch {}
 
   $('#pay').onclick = async () => {
-    $('#pay').disabled = true;
+    paying = true;
+    drawPay();
     say($('#note'), '주문을 만드는 중입니다.');
     try {
       // 금액은 서버가 주문에 저장한다. 결제가 끝난 뒤 서버가 이 금액과 결제 금액을 비교한다.
@@ -106,11 +115,22 @@ async function init() {
       await widgets.setAmount({ currency: 'KRW', value: payAmount });
       await widgets.requestPayment({ orderId: order.orderId, orderName: order.orderName, successUrl: result.href, failUrl: result.href });
     } catch (error) {
-      const code = typeof error.code === 'string' && /^[A-Z_]+$/.test(error.code) ? ` (${error.code})` : '';
-      say($('#note'), (error.message || '결제 수단과 약관 동의를 확인한 뒤 다시 시도하세요.') + code, true);
-      $('#pay').disabled = false;
+      // 결제창을 직접 닫은 것은 오류가 아니라 안내로 보여 준다. 알려 둔 토스 코드는 한글로 바꾼다.
+      const toss = tossMessage(error.code, error.message);
+      const code = !toss.known && typeof error.code === 'string' && /^[A-Z_]+$/.test(error.code) ? ` (${error.code})` : '';
+      say($('#note'), toss.text + code, !toss.cancel);
+      paying = false;
+      drawPay();
     }
   };
+  // 결제창에서 뒤로가기로 돌아오면 브라우저가 이 화면을 멈춰 둔 그대로 되살린다(bfcache). 버튼이 꺼진 채로 남으니 다시 켠다.
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    if (paying) say($('#note'), '결제창에서 돌아왔습니다. 다시 충전할 수 있습니다.');
+    paying = false;
+    drawPay();
+    loadStatus().catch(() => {});
+  });
 
   // 시연용 스위치. 서버에 DEMO_KEY 가 있으면 주소에 ?demo=값 을 붙인 사람에게만 보인다.
   $('#demo').hidden = $('#menu-demo').hidden = config.demoLocked && !demoKey;
@@ -125,6 +145,7 @@ async function init() {
     $('#demo-toggle').setAttribute('aria-expanded', open);
     $('#demo-toggle').textContent = open ? '접기' : '펼치기';
     sessionStorage.setItem('demo', open ? 'open' : '');
+    drawPay(); // 예외 칸을 열면 막힌 상태에서도 결제 버튼을 눌러 볼 수 있다
   };
   // 펼쳐 둔 채로 충전하고 돌아오면 다시 펼쳐 둔다
   if (sessionStorage.getItem('demo') && !$('#demo').hidden) $('#demo-toggle').click();
@@ -140,7 +161,12 @@ async function init() {
   await Promise.all([loadStatus(), loadOrders()]);
   // 결제를 마치고 돌아왔으면 가운데 칸에 네 단계를 띄운다. 결제위젯을 기다리지 않고 바로 시작한다.
   const query = new URLSearchParams(location.search);
-  if (query.has('orderId') || query.has('code')) showOrder(query);
+  if (query.get('code') === 'PAY_PROCESS_CANCELED') {
+    // 구매자가 결제창을 닫은 것이다. 단계 칸 없이 안내만 하고, 새로고침해도 다시 뜨지 않게 주소의 정보를 지운다.
+    history.replaceState(null, '', '/index.html');
+    if (!me.left) setTab('charge');
+    say($('#note'), tossMessage('PAY_PROCESS_CANCELED').text);
+  } else if (query.has('orderId') || query.has('code')) showOrder(query);
 
   // 토스 결제위젯은 맨 마지막에 띄운다. 스크립트를 못 받아도 잔액, 내역, 환불은 이미 떠 있다.
   // 스크립트 주소와 함수 이름은 공식 문서에서 확인했다 (2026-12-16).
@@ -163,7 +189,8 @@ async function init() {
   }
   // 탈퇴를 신청한 사람은 새로 충전할 수 없다. 버튼을 꺼 둔 채로 둔다. 서버도 주문을 받지 않는다.
   if (me.left) return;
-  $('#pay').disabled = false;
+  payReady = true;
+  drawPay();
 }
 
 // 결제 뒤의 네 단계를 가운데 칸 맨 위에 띄운다. 차트는 그 아래에 그대로 두어서,
@@ -175,10 +202,14 @@ function showOrder(query) {
     <button type="button" class="to-refund" hidden>이 충전 환불하기</button>`);
   pane.append(panel);
   $('.center').prepend(pane);
+  tracking = query.get('orderId');
+  drawResume();
   // 닫으면 주소에 붙은 주문 정보도 지운다. 새로고침해도 단계 칸이 다시 뜨지 않는다.
   panel.querySelector('.back').onclick = () => {
     pane.remove();
     history.replaceState(null, '', '/index.html');
+    tracking = null;
+    drawResume();
   };
   panel.querySelector('.to-refund').onclick = () => {
     setTab('refund');
@@ -196,20 +227,21 @@ function showOrder(query) {
   });
 }
 
-// 결제 버튼 글자와 금액 아래의 안내. 지금 충전하면 거절될 상태면 "받습니다" 대신 어느 단계에서 거절되는지 미리 알려 준다.
+// 결제 버튼 글자와 금액 아래의 안내. 지금 충전하면 거절될 상태면 버튼을 끄고 이유를 알려 준다.
+// 시연용 예외 칸을 펼쳐 둔 경우에만 막힌 상태에서도 눌러서 거절되는 모습을 볼 수 있다.
 function drawPay() {
   const tamper = $('#tamper').checked;
   $('#pay').textContent = tamper ? '1,000원만 결제하기' : `${num(amount)}원 충전하기`;
   $('#amount-box').classList.toggle('tampered', tamper);
+  const block = chargeBlock(status, amount, config.dailyLimit);
+  const demoOpen = !$('#demo').hidden && !$('#demo-body').hidden;
+  $('#pay').disabled = !payReady || paying || (Boolean(block) && !demoOpen);
   // 스위치가 하나라도 켜져 있으면 접힌 시연 칸 제목 옆에 알려 준다
-  if (status) $('#demo-state').textContent = tamper || !status.kyc || status.totalSupply + amount > status.reserve || status.issuedToday + amount > config.dailyLimit ? '켜진 예외가 있습니다' : '';
+  if (status) $('#demo-state').textContent = tamper || block ? '켜진 예외가 있습니다' : '';
   let warning = '';
   if (tamper) warning = `금액 조작이 켜져 있습니다. 주문은 ${num(amount)}원인데 결제는 1,000원만 해서 결제 승인 단계에서 거절됩니다.`;
-  else if (!status) warning = '';
-  else if (!status.reserveFresh) warning = '감사인의 준비금 보고가 하루 넘게 지났습니다. 지금 충전하면 준비금 확인 단계에서 거절됩니다.';
-  else if (status.totalSupply + amount > status.reserve) warning = '준비금이 부족하게 보고돼 있습니다. 지금 충전하면 준비금 확인 단계에서 거절됩니다.';
-  else if (!status.kyc) warning = 'KYC가 해제돼 있습니다. 지금 충전하면 KRWS 발행 단계에서 거절됩니다.';
-  else if (status.issuedToday + amount > config.dailyLimit) warning = '오늘 발행 한도가 찼습니다. 지금 충전하면 KRWS 발행 단계에서 거절됩니다.';
+  else if (block && demoOpen) warning = `${block.reason} 시연용 예외 칸이 열려 있어서 누를 수는 있고, 누르면 ${block.step} 단계에서 거절됩니다.`;
+  else if (block) warning = `${block.reason} 지금은 충전할 수 없습니다.`;
   say($('#receive'), warning || `${num(amount)}원 결제하면 ${num(amount)} KRWS를 받습니다`, Boolean(warning));
 }
 
@@ -250,14 +282,16 @@ async function loadStatus(fresh = true) {
   $('[data-switch=reserve]').textContent = normal ? '부족하게 보고' : '정상으로 보고';
   $('#limit-state').textContent = `오늘 ${short(status.issuedToday)} KRWS 발행, 한도 ${short(config.dailyLimit)} KRWS`
     + (full && !local ? '. 한국 시간 오전 9시에 풀립니다.' : '');
-  $('[data-switch=limit]').textContent = full && local ? '다음 날로 넘기기' : '오늘 한도 채우기';
+  if (full) clearLimitConfirm();
+  $('[data-switch=limit]').textContent = hasLimitConfirm() ? '취소' : full && local ? '다음 날로 넘기기' : '오늘 한도 채우기';
   $('[data-switch=limit]').disabled = full && !local;
   drawPay();
 }
 
 // 스위치를 누르면 서버가 트랜잭션을 보내고 해시를 돌려준다. 블록에 들어갈 때까지 3초마다 확인한다.
-async function flip(name) {
-  if (name === 'limit' && !local && !confirm('Sepolia에서는 내일 오전 9시까지 충전이 막힙니다. 한도를 채울까요?')) return;
+async function flip(name, confirmed = false) {
+  if (name === 'limit' && !local && !confirmed) return toggleLimitConfirm($('[data-switch=limit]'), () => flip('limit', true));
+  clearLimitConfirm();
   const buttons = document.querySelectorAll('[data-switch]');
   for (const button of buttons) button.disabled = true;
   say($('#demo-note'), '트랜잭션을 보내는 중입니다.');
@@ -288,7 +322,10 @@ async function loadOrders() {
 
 // 탭을 바꾼다. 위 메뉴의 같은 이름 링크에도 지금 보는 탭이라고 표시하고, 고른 탭을 이 브라우저 탭에 기억해 둔다.
 function setTab(name) {
-  for (const tab of document.querySelectorAll('.panel [role=tab]')) tab.setAttribute('aria-selected', tab.dataset.tab === name);
+  for (const tab of document.querySelectorAll('.panel [role=tab]')) {
+    tab.setAttribute('aria-selected', tab.dataset.tab === name);
+    tab.tabIndex = tab.dataset.tab === name ? 0 : -1; // 선택된 탭만 Tab 키로 들어가게 맞춘다
+  }
   for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== 'view-' + name;
   for (const link of document.querySelectorAll('.menu [data-tab]')) link.toggleAttribute('aria-current', link.dataset.tab === name);
   sessionStorage.setItem('tab', name);
@@ -338,7 +375,7 @@ function orderItem(order, withRefund) {
   } else {
     // 끝난 주문도 결과 화면을 다시 열어서 어느 단계까지 갔는지 볼 수 있다
     // 끝난 주문은 결과 화면을 따로 열어서 어느 단계까지 갔는지 본다. 진행 중인 주문은 이 화면 가운데에서 이어서 진행한다.
-    const working = ['paid', 'issuing', 'failed'].includes(order.status);
+    const working = ['paid', 'issuing', 'failed', ...refundStuck].includes(order.status); // 환불이 멈춘 주문도 이어서 끝낸다
     item.querySelector('.row').append(el('a', { className: 'small', href: (working ? '/index.html?orderId=' : '/result.html?orderId=') + id, textContent: working ? '이어서 확인' : '단계 보기' }));
   }
   return item;
@@ -354,6 +391,29 @@ function drawOrders() {
   $('#refund-list').replaceChildren(...(refundable.length ? refundable.map(order => orderItem(order, true)) : [empty('환불할 수 있는 충전이 없습니다. 내가 충전한 것만 여기에 나옵니다.')]));
   $('#more').hidden = orders.length <= 5;
   $('#more').textContent = showAll ? '최근 5건만 보기' : `전체 ${orders.length}건 보기`;
+  drawResume();
+}
+
+// 끝나지 않은 주문이 있으면 화면 맨 위에 알리고 이어하기 단추를 둔다. 지금 이 화면에서 진행 중인 주문은 뺀다.
+function drawResume() {
+  const list = stuckOrders(orders, [tracking, ...Object.keys(running)]);
+  $('#resume').hidden = !list.length;
+  $('#resume-list').replaceChildren(...list.map(order => {
+    const button = el('button', { className: 'small', textContent: '이어하기' });
+    button.onclick = () => resume(order);
+    return el('li', {}, el('span', { textContent: `${num(order.amount)}원 충전, ${labels[order.status]}` }), button);
+  }));
+}
+
+// 환불이 멈춘 주문은 환불 탭에서 서버의 환불 요청을 다시 보내고, 충전이 멈춘 주문은 가운데 칸에서 단계를 이어서 본다.
+function resume(order) {
+  if (refundStuck.includes(order.status)) {
+    setTab('refund');
+    $('#panel').scrollIntoView({ block: 'start' });
+    return refund(order.order_id);
+  }
+  $('#order-pane')?.remove();
+  showOrder(new URLSearchParams({ orderId: order.order_id }));
 }
 
 // 환불의 세 단계. 소각이 블록에서 확인된 뒤에만 결제 취소로 넘어간다.

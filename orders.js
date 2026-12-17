@@ -108,13 +108,18 @@ export function openOrders(db) {
       await db.query("UPDATE krws_orders SET kakao_id = 'left' WHERE kakao_id = $1", [kakaoId]);
       await db.query('DELETE FROM krws_questions WHERE kakao_id = $1', [kakaoId]);
     },
-    // 질문 하나를 적고, 최근 24시간 동안 이 사람이 한 질문 수를 돌려준다.
-    async countQuestion(kakaoId) {
+    // 최근 24시간 동안 이 사람이 한 질문 수(mine)와 모든 사람의 질문 수(total)
+    async countQuestions(kakaoId) {
       // 하루치만 세므로 이틀이 지난 기록은 지운다
       await db.query("DELETE FROM krws_questions WHERE created_at < now() - interval '2 days'");
+      const row = await one(
+        `SELECT count(*)::int AS total, (count(*) FILTER (WHERE kakao_id = $1))::int AS mine
+         FROM krws_questions WHERE created_at > now() - interval '1 day'`, [kakaoId]);
+      return { mine: row.mine, total: row.total };
+    },
+    // 질문 하나를 적는다. 한도에 걸린 질문은 적지 않아서 한 사람이 합계 한도를 혼자 다 쓰지 못한다.
+    async addQuestion(kakaoId) {
       await db.query('INSERT INTO krws_questions (kakao_id) VALUES ($1)', [kakaoId]);
-      const row = await one("SELECT count(*)::int AS n FROM krws_questions WHERE kakao_id = $1 AND created_at > now() - interval '1 day'", [kakaoId]);
-      return row.n;
     },
   };
 }
