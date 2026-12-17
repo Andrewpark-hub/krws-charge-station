@@ -23,6 +23,7 @@ let last = null;    // 지금 그려 둔 마지막 봉
 let changes = null; // feed.js 가 넘겨 준 발행과 소각 [{ at, amount, total }]. 아직 못 받았으면 null
 let now = Date.now(); // 서버 시각
 let supply = null;  // 체인에서 읽은 총 발행량. checkout.js 가 넘겨 준다
+const pending = { refund: false, spend: false }; // 블록 확인 전인 환불이나 사용이 있으면 참
 let dbTotal = null; // 충전 기록(DB)의 발행량 합계. feed.js 가 넘겨 준다
 
 // 차트를 지우고 그 자리에 안내 문구를 보여 준다
@@ -173,9 +174,18 @@ function showCompare() {
   const note = $('#supply-compare');
   note.hidden = market !== 'KRWS';
   if (note.hidden || supply === null || dbTotal === null) return say(note, '');
+  // 환불이나 사용이 블록 확인 전이면 둘이 달라도 이상한 것이 아니다. 경고 대신 처리 중이라고 알린다.
+  if (supply !== dbTotal && (pending.refund || pending.spend)) return say(note, '환불이나 사용을 처리하는 중입니다. 블록에 들어가면 체인 총 발행량과 충전 기록 합계가 같아집니다.');
   if (supply === dbTotal) return say(note, `체인 총 발행량 ${num(supply)} KRWS와 충전 기록 합계 ${num(dbTotal)} KRWS가 같습니다.`);
   say(note, `체인 총 발행량은 ${num(supply)} KRWS인데 충전 기록 합계는 ${num(dbTotal)} KRWS입니다. ${num(Math.abs(supply - dbTotal))} KRWS 차이가 납니다. ` +
     '방금 충전하거나 환불하거나 시연용으로 썼다면 몇 초 뒤 같아집니다. 계속 다르면 시연용 스위치로 발행했거나 기록이 체인과 맞지 않는 것입니다.', true);
+}
+
+// 환불이나 사용이 진행 중인지 알려 준다. kind 는 'refund' 또는 'spend' 이다.
+export function setPending(kind, on) {
+  if (pending[kind] === on) return;
+  pending[kind] = on;
+  showCompare();
 }
 
 // checkout.js 가 체인 상태를 읽을 때마다 총 발행량을 넘겨 준다

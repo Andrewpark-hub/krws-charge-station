@@ -31,12 +31,14 @@ function row(change, fresh) {
   return line;
 }
 
-// 결제 단계가 바뀌었을 때 checkout.js 가 5초를 기다리지 않고 바로 부른다
-export async function load() {
+// 결제 단계가 바뀌었을 때 checkout.js 가 5초를 기다리지 않고 바로 부른다. 서버의 5초 기억을 건너뛰고 새로 읽는다.
+export const load = () => read(true);
+
+async function read(fresh) {
   if (document.hidden) return;
   let data;
   try {
-    data = await get('/api/activity');
+    data = await get('/api/activity' + (fresh ? '?fresh=1' : ''));
   } catch {
     return; // 못 받으면 지난번 값을 그대로 둔다
   }
@@ -61,7 +63,7 @@ export function setupFeed(isLocal) {
   setInterval(() => {
     $('#clock').textContent = new Date(Date.now() + offset).toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul' }); // 14:02:11 모양
   }, 1000);
-  load();
-  setInterval(load, 5000);
-  document.addEventListener('visibilitychange', load);
+  read(false);
+  setInterval(() => read(false), 5000);
+  document.addEventListener('visibilitychange', () => read(false));
 }

@@ -2,6 +2,7 @@
 // 실제 가맹점은 없다. 서버가 쓴 만큼의 KRWS 를 시연용 지갑에서 소각하고, 누가 어느 충전에서 썼는지 장부에 적는다.
 import { get, post, sleep, num, say, txLink } from './api.js';
 import { spendProblem } from './rules.js';
+import { setPending } from './chart.js';
 
 const $ = selector => document.querySelector(selector);
 const el = (tag, props = {}, ...children) => {
@@ -56,6 +57,7 @@ export function setupSpend(config, blocked, changed) {
   // 서버에 쓰기를 요청하고, 소각이 블록에 들어갈 때까지(202) 같은 요청을 다시 보낸다. 잠깐의 오류(연결 끊김, 5xx)도 다시 보낸다.
   async function run(spendId, value) {
     busy = true;
+    setPending('spend', true);
     drawButton();
     say($('#spend-note'), '소각 트랜잭션을 보내는 중입니다.');
     let last;
@@ -66,6 +68,9 @@ export function setupSpend(config, blocked, changed) {
       await sleep(round ? 3000 : 1000);
     }
     busy = false;
+    setPending('spend', false);
+    // 200 이 오면 목록을 다시 읽기를 기다리지 않고 요약, 잔액, 발행량 비교부터 바로 새로 읽는다
+    if (last.status === 200) changed();
     if (last.status === 200) {
       $('#spend-amount').value = '';
       say($('#spend-note'), `시연 가맹점에서 ${num(last.data.spend.amount)} KRWS를 썼습니다. 그만큼 소각됐습니다.`);
