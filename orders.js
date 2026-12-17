@@ -1,6 +1,8 @@
 // 주문과 충전 내역을 Postgres 에 저장한다.
 // db 는 query(sql, 값들) 을 부르면 { rows } 를 돌려주는 것이면 된다.
 // Vercel 에서는 Neon(pg), 내 컴퓨터와 테스트에서는 PGlite 가 들어온다. 아래 코드는 둘이 같이 쓴다.
+import { randomUUID } from 'node:crypto';
+
 const tables = [
   `CREATE TABLE IF NOT EXISTS krws_orders (
     order_id text PRIMARY KEY,
@@ -38,6 +40,20 @@ const tables = [
     kakao_id text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
+  // 서명한 발행, 소각 트랜잭션 원문. 보내기 전에 해시와 같이 적어 두고, 블록에 들어간 뒤에 지운다.
+  // 노드가 트랜잭션을 잊었으면 이것을 다시 보내고, nonce 를 꺼내 이 트랜잭션이 아직 블록에 들어갈 수 있는지 본다.
+  `ALTER TABLE krws_orders
+    ADD COLUMN IF NOT EXISTS issue_raw text,
+    ADD COLUMN IF NOT EXISTS redeem_raw text`,
+  // resumable 은 2분이 지나면 다른 요청이 이어받아도 되는 표시인지다. 해시를 먼저 적고 보내는 지금 방식으로 잡은 표시만 true 다.
+  // 예전 방식은 트랜잭션을 보낸 뒤에 해시를 적어서, 예전 표시는 트랜잭션이 이미 나갔을 수도 있어 이어받지 않는다.
+  `ALTER TABLE krws_sent ADD COLUMN IF NOT EXISTS resumable boolean NOT NULL DEFAULT false`,
+  // 체인에 트랜잭션을 보내는 동안 잡는 잠금. 줄이 하나뿐이고, until 이 지나면 다른 요청이 가져갈 수 있다.
+  `CREATE TABLE IF NOT EXISTS krws_lock (
+    name text PRIMARY KEY,
+    token text NOT NULL,
+    until timestamptz NOT NULL
+  )`,
 ];
 
 // 정산이 아직 안 끝난 주문 상태. 결제는 됐는데 발행을 기다리거나, KRWS 를 갖고 있거나(환불 안 함),
@@ -63,17 +79,40 @@ export function openOrders(db) {
     },
     // 상태가 from 인 주문만 고치고, 고친 주문을 돌려준다.
     // 다른 요청이 먼저 상태를 바꿨으면 아무것도 고치지 않고 undefined 를 돌려준다.
-    update(orderId, from, fields) {
+    // hash 를 주면 주문에 적힌 발행이나 소각 트랜잭션이 그 해시일 때만 고친다.
+    update(orderId, from, fields, hash) {
       const names = Object.keys(fields);
       const sets = names.map((name, i) => `${name} = $${i + 3}`).join(', ');
-      return one(`UPDATE krws_orders SET ${sets} WHERE order_id = $1 AND status = $2 RETURNING *`, [orderId, from, ...Object.values(fields)]);
+      const same = hash ? ` AND $${names.length + 3} IN (issue_tx, redeem_tx)` : '';
+      return one(`UPDATE krws_orders SET ${sets} WHERE order_id = $1 AND status = $2${same} RETURNING *`,
+        [orderId, from, ...Object.values(fields), ...(hash ? [hash] : [])]);
     },
     // 이 주문의 발행(issue)이나 소각(redeem) 트랜잭션을 맡는다.
     // 먼저 넣은 요청만 true 를 받고, 기본 키가 겹치는 두 번째 요청은 false 를 받는다.
-    claim: async (orderId, kind) =>
-      Boolean(await one('INSERT INTO krws_sent (order_id, kind) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING order_id', [orderId, kind])),
+    // 표시를 넣은 요청이 트랜잭션을 DB 에 적기 전에 죽었을 수 있어서, 2분이 지난 표시는 다음 요청이 이어받는다.
+    // 이어받을 때 시각을 새로 고치므로 둘이 동시에 이어받지는 못한다.
+    claim: async (orderId, kind) => Boolean(await one(
+      `INSERT INTO krws_sent (order_id, kind, resumable) VALUES ($1, $2, true)
+       ON CONFLICT (order_id, kind) DO UPDATE SET created_at = now()
+       WHERE krws_sent.resumable AND krws_sent.created_at < now() - interval '2 minutes'
+       RETURNING order_id`, [orderId, kind])),
     // 트랜잭션을 못 보냈을 때 다시 시도할 수 있게 표시를 지운다.
     release: (orderId, kind) => db.query('DELETE FROM krws_sent WHERE order_id = $1 AND kind = $2', [orderId, kind]),
+    // 체인에 보내는 잠금을 잡는다. 다른 요청이 잡고 있으면 0.1초마다 다시 해 보고, 10초 안에 못 잡으면 null 을 돌려준다.
+    // 잡은 요청이 죽어도 30초가 지나면 풀린다. 잡은 요청만 풀 수 있게 token 을 같이 적는다.
+    async lock() {
+      const token = randomUUID();
+      for (let i = 0; i < 100; i++) {
+        const got = await one(
+          `INSERT INTO krws_lock (name, token, until) VALUES ('chain', $1, now() + interval '30 seconds')
+           ON CONFLICT (name) DO UPDATE SET token = $1, until = EXCLUDED.until WHERE krws_lock.until < now()
+           RETURNING token`, [token]);
+        if (got) return token;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      return null;
+    },
+    unlock: token => db.query('DELETE FROM krws_lock WHERE token = $1', [token]),
     // 화면의 "최근 충전과 환불" 목록, 발행량 차트, 예상 도착 시간에 쓰는 값.
     // 모든 사람의 주문을 보지만 누구의 주문인지와 주문번호는 꺼내지 않는다.
     async activity(mode) {

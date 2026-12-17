@@ -34,6 +34,10 @@ const reasons = {
   ERC20InsufficientBalance: '태울 KRWS 잔액이 부족합니다.',
 };
 
+// 컨트랙트가 거절한 오류인지 본다. 이때는 트랜잭션이 나가지 않았다.
+// 아니면(노드에 묻지 못함, 시간 초과 등) 잠깐의 문제일 수 있어서 결제를 취소하지 않고 다시 시도한다.
+export const refused = error => error?.code === 'CALL_EXCEPTION';
+
 // 오류에서 컨트랙트의 거절 코드를 찾아 "설명 (코드)" 로 바꾼다. 코드 문자열을 바로 넣어도 된다.
 // require 로 거절한 경우는 error.reason 에, ERC20 의 잔액 부족 같은 경우는 error.data 에 들어 있다.
 const errors = new ethers.Interface(abi);
@@ -74,15 +78,50 @@ export async function readStatus(chain) {
   };
 }
 
-// 발행사가 사용자 지갑으로 KRWS 를 발행하는 트랜잭션을 보낸다.
-// 블록에 들어갈 때까지 기다리지 않고 트랜잭션 해시만 돌려준다.
-export async function sendIssue(chain, amount) {
-  return (await chain.krws.issue(chain.user.address, amount)).hash;
+// 트랜잭션에 서명만 하고 아직 보내지 않는다. 해시를 DB 에 먼저 적고 나서 보내려고 나눴다.
+// 그러면 보내다가 시간 초과가 나도, 실제로 나갔는지를 그 해시로 블록에서 확인할 수 있다.
+// data 끝에 주문번호를 붙인다. 컨트랙트는 남는 바이트를 읽지 않아서 동작은 같고,
+// 금액이 같은 두 주문의 트랜잭션도 해시가 달라진다. Etherscan 의 Input Data 에서 주문번호도 보인다.
+async function sign(chain, wallet, data, orderId) {
+  const tx = await wallet.populateTransaction({ to: chain.krws.target, data: ethers.concat([data, ethers.toUtf8Bytes(orderId)]) });
+  const raw = await wallet.signTransaction(tx);
+  return { raw, hash: ethers.keccak256(raw) };
 }
 
-// 사용자가 자기 KRWS 를 태우는(redeem) 트랜잭션을 보낸다. 이것도 해시만 돌려준다.
-export async function sendRedeem(chain, amount) {
-  return (await chain.krws.connect(chain.user).redeem(amount)).hash;
+// 발행사가 사용자 지갑으로 KRWS 를 발행하는 트랜잭션
+export const signIssue = (chain, amount, orderId) =>
+  sign(chain, chain.issuer, chain.krws.interface.encodeFunctionData('issue', [chain.user.address, amount]), orderId);
+
+// 사용자가 자기 KRWS 를 태우는(redeem) 트랜잭션
+export const signRedeem = (chain, amount, orderId) =>
+  sign(chain, chain.user, chain.krws.interface.encodeFunctionData('redeem', [amount]), orderId);
+
+// 서명해 둔 트랜잭션을 보낸다. 블록에 들어갈 때까지 기다리지 않는다.
+// 실패해도 오류를 내지 않는다. 해시를 적어 두었으니 다음 요청이 블록을 보고 판단한다.
+export async function broadcast(chain, raw) {
+  try {
+    await chain.provider.broadcastTransaction(raw);
+  } catch (error) {
+    console.error('트랜잭션을 보내지 못했습니다.', error.shortMessage || error.message);
+  }
+}
+
+// 영수증이 없는 트랜잭션이 앞으로도 블록에 못 들어가는지 본다.
+// 보낸 지갑이 그 nonce 를 이미 다른 트랜잭션에 썼으면 못 들어간다(true).
+// 이때 10블록(Sepolia 에서 약 2분) 전 기준으로 본다. 방금 쓰인 nonce 로 판단하면, 노드가 블록을 늦게 받아
+// 이 트랜잭션의 영수증을 아직 못 보여 주는 것을 못 들어간 것으로 잘못 볼 수 있다.
+// 못 들어갔다고 하기 전에는 노드가 이 트랜잭션을 잊었을 수도 있으니 같은 것을 한 번 더 보낸다.
+// 같은 트랜잭션이라 해시와 nonce 가 같아서 블록에는 한 번만 들어간다.
+export const DROP_BLOCKS = 10;
+export async function dropped(chain, raw) {
+  if (!raw) return false; // 서명한 원문을 적어 두기 전(2026-12-17 전)에 보낸 것은 확인할 수 없어서 기다리기만 한다
+  const tx = ethers.Transaction.from(raw);
+  const block = await chain.provider.getBlockNumber();
+  const used = await chain.provider.getTransactionCount(tx.from, Math.max(0, block - DROP_BLOCKS));
+  if (await chain.provider.getTransactionReceipt(tx.hash)) return false;
+  if (used > tx.nonce) return true;
+  await chain.provider.broadcastTransaction(raw).catch(() => {}); // 노드가 이미 갖고 있으면 오류가 나는데 괜찮다
+  return false;
 }
 
 // 트랜잭션이 블록에 들어갔는지 본다. 아직이면 null 을 돌려준다.
