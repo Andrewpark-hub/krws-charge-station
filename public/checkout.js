@@ -2,7 +2,7 @@
 import { get, post, follow, sleep, num, short, shortHash, txLink, say, arrowTabs } from './api.js';
 import { setupAdvisor } from './ask.js';
 import { setupPrices } from './ticker.js';
-import { setupChart, tick, setTotalSupply } from './chart.js';
+import { setupChart, tick, setTotalSupply, setPending } from './chart.js';
 import { setupFeed, load as loadFeed } from './feed.js';
 import { stepsPanel, showUnpaid, trackOrder } from './steps.js';
 import { setupGate, askConsent } from './gate.js';
@@ -462,6 +462,11 @@ function drawOrders() {
   const empty = text => el('li', { className: 'empty', textContent: text });
   // 토스가 결제 취소를 거절해서 멈춘 주문(refund_stuck)도 이유와 문의 방법이 보이게 남긴다. 버튼은 토스 취소를 다시 조회하는 것만 있다.
   const refundable = orders.filter(order => refunding.includes(order.status) || order.status === 'refund_stuck' || messages[order.order_id]);
+  // 환불이 블록 확인 전이면 발행량 비교가 잠깐 다를 수 있다
+  setPending('refund', orders.some(order => ['redeeming', 'burned'].includes(order.status)) || Object.keys(running).length > 0);
+  // 가운데 패널의 주문이 환불로 넘어갔으면 [이 충전 환불하기] 를 숨긴다
+  const shown = orders.find(order => order.order_id === tracking);
+  if (orderPanel && shown && shown.status !== 'issued') orderPanel.querySelector('.to-refund').hidden = true;
   $('#refund-list').replaceChildren(...(refundable.length ? refundable.map(order => orderItem(order, true)) : [empty('환불할 수 있는 충전이 없습니다. 내가 충전한 것만 여기에 나옵니다.')]));
   drawResume();
 }
@@ -523,10 +528,14 @@ async function refund(id, why = '') {
     drawOrders();
   });
   delete running[id];
+  // 가운데 패널은 다른 요청과 같이 바로 다시 불러 그린다
+  const panelDone = tracking === id && orderPanel?.refresh ? orderPanel.refresh() : null;
+  loadFeed();
   if (last.data.order?.status === 'refunded') {
+    const ordersDone = loadOrders().catch(() => {}); // 요약(환불 금액)과 환불 탭 목록
     await loadStatus();
     messages[id] = { text: wasStuck ? '토스에서 결제 취소를 확인했습니다.' : `소각을 확인한 뒤 결제를 취소했습니다. 잔액 ${num(before)} → ${num(status.balance)} KRWS` };
-    historyTab?.reload();
+    await ordersDone;
   } else {
     await loadStatus().catch(() => {});
     if (wasStuck) {
@@ -536,8 +545,7 @@ async function refund(id, why = '') {
       messages[id] = { text: last.data.message || '아직 끝나지 않았습니다. 다시 눌러 주세요.', error: true };
     }
   }
-  loadFeed();
-  if (tracking === id && orderPanel?.refresh) await orderPanel.refresh();
+  await panelDone;
   drawOrders();
 }
 
