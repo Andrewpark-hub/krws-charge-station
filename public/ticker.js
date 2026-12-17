@@ -7,7 +7,7 @@
 import { get, num } from './api.js';
 
 const $ = selector => document.querySelector(selector);
-const markets = [...document.querySelectorAll('#coins [data-market^="KRW-"]')].map(row => row.dataset.market);
+const markets = typeof document === 'undefined' ? [] : [...document.querySelectorAll('#coins [data-market^="KRW-"]')].map(row => row.dataset.market);
 let socket = null;
 let retry = null;  // 다시 연결하려고 걸어 둔 타이머
 let delay = 1000;  // 다시 연결하기 전에 기다리는 시간
@@ -104,6 +104,28 @@ function stop() {
   socket = null;
 }
 
+// 넓은 화면에서는 흐르는 시세 띠를 멈추고 다시 흐르게 하고, 휴대폰 폭에서는 기본으로 숨겨 둔 띠를 펴고 숨긴다.
+export function bindTapeToggle(strip, tape, toggle, narrow = matchMedia('(max-width: 759px)')) {
+  const sync = () => {
+    if (narrow.matches) {
+      const open = strip.classList.contains('tape-open');
+      toggle.setAttribute('aria-pressed', String(open));
+      toggle.textContent = open ? '시세 띠 숨기기' : '시세 띠 보기';
+    } else {
+      const paused = tape.classList.contains('paused');
+      toggle.setAttribute('aria-pressed', String(paused));
+      toggle.textContent = paused ? '시세 띠 다시 흐르게' : '시세 띠 멈춤';
+    }
+  };
+  toggle.onclick = () => {
+    if (narrow.matches) strip.classList.toggle('tape-open');
+    else tape.classList.toggle('paused');
+    sync();
+  };
+  narrow.addEventListener('change', sync);
+  sync();
+}
+
 // 맨 위에 흘러가는 시세 띠. 코인 목록의 줄을 베껴서 만들고, 끊기지 않고 이어지게 같은 묶음을 여러 번 넣는다.
 function setupTape() {
   const items = [...document.querySelectorAll('#coins .coin')].map(coin => {
@@ -117,12 +139,7 @@ function setupTape() {
     return item;
   });
   for (let copy = 0; copy < 6; copy++) $('#tape').append(...items.map(item => item.cloneNode(true)));
-  // 계속 움직이는 것은 멈출 수 있어야 해서 단추를 둔다
-  $('#tape-toggle').onclick = () => {
-    const paused = $('#tape').classList.toggle('paused');
-    $('#tape-toggle').setAttribute('aria-pressed', paused);
-    $('#tape-toggle').textContent = paused ? '시세 띠 다시 흐르게' : '시세 띠 멈춤';
-  };
+  bindTapeToggle($('#strip'), $('#tape'), $('#tape-toggle'));
 }
 
 // 검색칸에 쓴 글자가 이름이나 심볼에 들어 있는 코인만 남긴다
