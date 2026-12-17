@@ -84,6 +84,25 @@ test('nonce 를 다른 트랜잭션이 먼저 써서 블록에 못 들어가는 
   assert.equal((await chain.provider.getTransactionReceipt(sent.data.order.issue_tx)), null);
 });
 
+test('발행사 지갑에 가스비 ETH 가 없으면 결제를 취소하지 않고 기다리다가, ETH 를 채우면 같은 트랜잭션으로 발행한다', async t => {
+  const toss = fakeToss();
+  const { api, chain, status } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });
+  const eth = await chain.provider.getBalance(chain.issuer.address);
+  await chain.provider.send('anvil_setBalance', [chain.issuer.address, '0x0']);
+  const { data } = await api('/api/orders', { amount: 10000 });
+  const body = { orderId: data.orderId, paymentKey: 'pay_' + data.orderId, amount: 10000 };
+  await api('/api/confirm', body);
+  const sent = await api('/api/confirm', body); // 서명해서 적었지만 노드가 받지 않았다
+  assert.equal((await api('/api/confirm', body)).data.order.status, 'issuing');
+  assert.deepEqual(toss.calls, ['confirm']);
+  await chain.provider.send('anvil_setBalance', [chain.issuer.address, ethers.toQuantity(eth)]);
+  await api('/api/confirm', body); // 같은 트랜잭션을 다시 보낸다
+  const done = await api('/api/confirm', body);
+  assert.equal(done.data.order.status, 'issued');
+  assert.equal(done.data.order.issue_tx, sent.data.order.issue_tx);
+  assert.equal((await status()).balance, 10000);
+});
+
 test('발행 표시만 넣고 요청이 죽어 paid 에 멈춘 주문은, 2분 뒤 다음 요청이 이어받는다', async t => {
   const { api, status, db } = await startApp(t);
   const body = await newOrder(api);
