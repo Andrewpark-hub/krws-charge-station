@@ -458,6 +458,18 @@ dl.summary dd.wide { margin-top: calc(-1 * var(--space-2xs)); font-family: var(-
 .credits { margin-top: var(--space-md); padding-top: var(--space-md); border-top: 1px solid var(--color-rule); display: grid; gap: var(--space-2xs); font-size: var(--text-xs); color: var(--color-muted); }
 .credits p { max-width: 75ch; }
 .credits a { color: var(--color-ink-2); }
+/* 꼬리말 링크 줄. 사이에 세로선을 넣고, 좁은 화면에서는 줄이 바뀌어도 선이 줄 끝에 남지 않게 앞쪽에 붙인다 */
+.foot-links { display: flex; flex-wrap: wrap; gap: var(--space-2xs) 0; font-size: var(--text-sm); }
+.foot-links a { padding: 0 var(--space-sm); border-left: 1px solid var(--color-rule); color: var(--color-ink-2); }
+.foot-links a:first-child { padding-left: 0; border-left: 0; }
+.foot-links b { color: var(--color-ink); }
+.foot-links a:focus-visible, .credits a:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; border-radius: 2px; }
+.credits .biz { line-height: 1.6; }
+.doc .toc { margin-top: var(--space-md); }
+.doc .toc ol { margin: 0; padding-left: var(--space-md); display: grid; gap: var(--space-2xs); }
+.doc ol { padding-left: var(--space-md); display: grid; gap: var(--space-2xs); }
+.doc h3 { font-size: var(--text-md); margin-top: var(--space-sm); }
+.doc h3 + p { margin-top: var(--space-2xs); }
 /* 글로 된 화면에서는 꼬리말도 본문과 같은 폭으로 맞춘다 */
 .foot.narrow { max-width: 880px; }
 
@@ -539,7 +551,8 @@ dl.summary dd.wide { margin-top: calc(-1 * var(--space-2xs)); font-family: var(-
   button.coin, .tabs button, .units button, .amount, .strip .small, .wallet-add.small, .check, .guide summary { min-height: 44px; }
   .fields input:not([type="checkbox"]) { height: 44px; }
   .brand, .menu a { min-height: 44px; }
-  .credits a { display: inline-flex; align-items: center; min-height: 44px; margin-right: var(--space-sm); }
+  .credits a { display: inline-flex; align-items: center; min-height: 44px; }
+  .credits .biz a { display: inline; min-height: 0; }
   .menu a { display: inline-flex; align-items: center; }
 }
 
