@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#14171c">
+<meta name="description" content="정언빗나무 KRWS의 준비금, 담보 비율, 감사 보고 만료까지 남은 시간, 가스비 잔액을 보는 운영 상태 화면입니다.">
+<title>운영 상태, 정언빗나무</title>
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="stylesheet" href="style.css">
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/index.html"><img src="logo.png" width="28" height="28" alt="">정언빗나무</a>
+    <nav class="menu keep" aria-label="주 메뉴">
+      <a href="/index.html">충전소로</a>
+    </nav>
+    <div class="account">
+      <button class="link" id="logout">로그아웃</button>
+    </div>
+  </div>
+</header>
+
+<main class="doc">
+  <h1>운영 상태</h1>
+  <p class="note error" role="alert" id="boot-note"></p>
+  <p class="sub" id="block-line">불러오는 중입니다.</p>
+
+  <!-- 체인에 올라가 있는 준비금과 발행량 -->
+  <section aria-labelledby="reserve-title">
+    <h2 id="reserve-title">준비금과 담보 비율</h2>
+    <dl class="info">
+      <div><dt>준비금(감사인 보고)</dt><dd id="reserve">-</dd></div>
+      <div><dt>총 발행량(체인)</dt><dd id="supply">-</dd></div>
+      <div><dt>담보 비율</dt><dd id="ratio">-</dd></div>
+      <div><dt>감사 보고 만료까지</dt><dd id="expires">-</dd></div>
+    </dl>
+    <p class="sub">담보 비율은 준비금을 총 발행량으로 나눈 값입니다. 100%보다 낮으면 발행한 KRWS보다 준비금이 적다는 뜻입니다. 감사 보고는 하루가 지나면 만료되고, 만료되면 새로 발행할 수 없습니다.</p>
+    <p class="note error" role="alert" id="reserve-note"></p>
+  </section>
+
+  <!-- 트랜잭션을 보내는 두 지갑의 가스비 -->
+  <section aria-labelledby="gas-title">
+    <h2 id="gas-title">가스비 잔액</h2>
+    <dl class="info">
+      <div><dt>발행사 지갑 (발행)</dt><dd id="issuer-eth">-</dd></div>
+      <div><dt>시연 지갑 (환불 소각)</dt><dd id="user-eth">-</dd></div>
+    </dl>
+    <p class="sub">발행은 발행사 지갑이, 환불할 때의 소각은 시연 지갑이 트랜잭션을 보냅니다. 두 지갑 모두 가스비로 쓸 ETH 가 있어야 합니다.</p>
+    <p class="note error" role="alert" id="gas-note"></p>
+  </section>
+
+  <!-- 충전소 주문 기록의 합계 -->
+  <section aria-labelledby="total-title">
+    <h2 id="total-title">누적 발행과 소각</h2>
+    <dl class="info">
+      <div><dt>누적 발행 (충전 기록)</dt><dd id="issued">-</dd></div>
+      <div><dt>누적 소각 (환불 기록)</dt><dd id="burned">-</dd></div>
+      <div><dt>발행 − 소각</dt><dd id="net">-</dd></div>
+    </dl>
+    <p class="sub">이 충전소에서 끝난 충전과 환불을 센 값입니다. 시연용 스위치로 발행한 수량은 들어가지 않습니다.</p>
+    <p class="note error" role="alert" id="total-note"></p>
+  </section>
+</main>
+
+<footer class="foot narrow">
+  <div class="credits">
+    <p><a href="/privacy.html"><b>개인정보 처리방침</b></a> <a href="/terms.html">이용약관</a></p>
+    <p>정언빗나무는 수업 실습으로 만든 시연용 화면이고 실제 거래소가 아닙니다.</p>
+  </div>
+</footer>
+<script type="module" src="/status.js"></script>
+</body>
+</html>

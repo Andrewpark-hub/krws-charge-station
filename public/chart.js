@@ -4,7 +4,7 @@
 // 사용법은 공식 문서에서 확인했다 (2026-12-16).
 //   시작하기  https://tradingview.github.io/lightweight-charts/docs
 //   시간대    https://tradingview.github.io/lightweight-charts/docs/time-zones
-import { get } from './api.js';
+import { get, say, num } from './api.js';
 import { show } from './ticker.js';
 import { loadCharts, setupViews } from './chart-views.js';
 
@@ -23,6 +23,7 @@ let last = null;    // 지금 그려 둔 마지막 봉
 let changes = null; // feed.js 가 넘겨 준 발행과 소각 [{ at, amount, total }]. 아직 못 받았으면 null
 let now = Date.now(); // 서버 시각
 let supply = null;  // 체인에서 읽은 총 발행량. checkout.js 가 넘겨 준다
+let dbTotal = null; // 충전 기록(DB)의 발행량 합계. feed.js 가 넘겨 준다
 
 // 차트를 지우고 그 자리에 안내 문구를 보여 준다
 function clear(text) {
@@ -166,18 +167,33 @@ function showSupplyHead() {
   $('#coin-last .rate').textContent = '1원 고정';
 }
 
+// 체인의 총 발행량과 충전 기록(DB)의 합계를 나란히 적고, 다르면 경고한다.
+// 차트 위 큰 숫자는 체인 값이고 선은 DB 기록으로 그리기 때문에, 둘이 다르면 선 끝이 큰 숫자와 어긋난다.
+function showCompare() {
+  const note = $('#supply-compare');
+  note.hidden = market !== 'KRWS';
+  if (note.hidden || supply === null || dbTotal === null) return say(note, '');
+  if (supply === dbTotal) return say(note, `체인 총 발행량 ${num(supply)} KRWS와 충전 기록 합계 ${num(dbTotal)} KRWS가 같습니다.`);
+  say(note, `체인 총 발행량은 ${num(supply)} KRWS인데 충전 기록 합계는 ${num(dbTotal)} KRWS입니다. ${num(Math.abs(supply - dbTotal))} KRWS 차이가 납니다. ` +
+    '방금 충전하거나 환불했다면 몇 초 뒤 같아집니다. 계속 다르면 시연용 스위치로 발행했거나 기록이 체인과 맞지 않는 것입니다.', true);
+}
+
 // checkout.js 가 체인 상태를 읽을 때마다 총 발행량을 넘겨 준다
 export function setTotalSupply(value) {
   supply = value;
   if (market === 'KRWS') showSupplyHead();
+  showCompare();
 }
 
-// feed.js 가 5초마다 서버에서 받은 발행과 소각 기록을 넘겨 준다. 시간 순서로 온다.
-// 건수가 달라졌을 때만 차트를 다시 그린다.
-export function setSupply(list, serverNow) {
-  const changed = !changes || changes.length !== list.length;
+// feed.js 가 5초마다 서버에서 받은 발행과 소각 기록과 DB 의 발행량 합계를 넘겨 준다. 시간 순서로 온다.
+// 서버는 최근 200건만 주므로 건수만 비교하면 200건이 찬 뒤로는 바뀐 것을 모른다. 마지막 기록까지 같이 비교한다.
+export function setSupply(list, serverNow, total) {
+  const latest = list.at(-1);
+  const changed = !changes || changes.length !== list.length || changes.at(-1)?.at !== latest?.at || changes.at(-1)?.total !== latest?.total;
   changes = list;
   now = serverNow;
+  dbTotal = total;
+  showCompare();
   if (market === 'KRWS' && changed) draw();
 }
 
@@ -188,6 +204,7 @@ function select(name) {
   $('#coin-name').replaceChildren(...$(`#coins [data-market="${market}"] .name`).cloneNode(true).childNodes);
   $('#coin-last').dataset.market = market;
   $('#units').hidden = market === 'KRWS'; // 발행량 선에는 봉 단위가 없다
+  showCompare();
   if (market === 'KRWS') {
     showSupplyHead();
     $('#chart-kind').textContent = '이 화면에서 끝난 충전과 환불이 한 번 일어날 때마다 발행량이 어떻게 바뀌었는지 그린 선입니다. 빨간 화살표가 충전(발행), 파란 화살표가 환불(소각)입니다. 시연용 스위치로 발행한 수량은 이 선에 들어가지 않습니다.';
