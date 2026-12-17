@@ -184,7 +184,8 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
     $('.resume-refund').disabled = true;
     const last = await follow('/api/refund', { orderId: body.orderId }, refundStuck, ({ data }) => {
       say($('.note'), (doing[data.order?.status] || '환불을 이어서 진행하는 중입니다') + '. 끝날 때까지 이 화면을 열어 두세요.');
-    });
+    }, stopped);
+    if (stopped()) return;
     $('.resume-refund').disabled = false;
     // 저장된 주문을 다시 읽어서 제목과 소각 트랜잭션을 고친다
     await run(false);
