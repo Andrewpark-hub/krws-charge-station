@@ -405,6 +405,11 @@ button.link:hover, a.link:hover { background: none; color: var(--color-ink); }
 .consent div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: var(--space-xs); }
 .consent dt { color: var(--color-muted); }
 .consent dd { margin: 0; color: var(--color-ink-2); }
+/* 로그인 뒤 동의 칸에서 항목마다 펼쳐 보는 내용 */
+.consent-more { margin: 0 0 var(--space-xs) var(--space-lg); font-size: var(--text-xs); }
+.consent-more summary { cursor: pointer; color: var(--color-muted); min-height: 28px; display: flex; align-items: center; }
+.consent-more .consent { margin: var(--space-2xs) 0 0; }
+.consent-more .sub { margin: var(--space-2xs) 0 0; }
 /* 복구 코드. 한 글자씩 또박또박 읽히게 고정폭 글자로 크게 쓴다 */
 #recovery-code { padding: var(--space-sm); background: var(--color-paper-2); border: 1px solid var(--color-edge); font-family: var(--font-code); font-size: var(--text-lg); font-weight: 700; text-align: center; overflow-wrap: anywhere; }
 

@@ -100,3 +100,30 @@ export function setupGate(me) {
   $('#loading').hidden = true;
   $('#login').hidden = false;
 }
+
+// 카카오로 처음 들어왔거나 약관 버전이 바뀐 사람에게 동의 칸을 보여 준다.
+// 동의하면 true, "동의하지 않고 환불과 내역만 보기" 를 누르면 false 로 끝난다. 동의하지 않으면 충전만 꺼진다.
+export function askConsent() {
+  const form = $('#consent-form');
+  const boxes = [...form.querySelectorAll('input[name]')];
+  $('#consent-all').onchange = () => { for (const box of boxes) box.checked = $('#consent-all').checked; };
+  for (const box of boxes) box.onchange = () => { $('#consent-all').checked = boxes.every(one => one.checked); };
+  $('#loading').hidden = true;
+  $('#consent').hidden = false;
+  return new Promise(resolve => {
+    const close = agreed => {
+      $('#consent').hidden = true;
+      $('#loading').hidden = false;
+      resolve(agreed);
+    };
+    $('#consent-skip').onclick = () => close(false);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const agree = Object.fromEntries(boxes.map(box => [box.name, box.checked]));
+      const { status, data } = await post('/api/consent', { agree });
+      if (status === 200) return close(true);
+      $('#consent-note').textContent = data.message || '다시 시도해 주세요.';
+    };
+  });
+}
+

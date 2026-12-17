@@ -7,7 +7,7 @@ import { startApp, tossKeys } from './helper.js';
 test('로그인하지 않았거나 쿠키를 고치면 충전소를 쓸 수 없다', async t => {
   const { api, client } = await startApp(t);
   const visitor = client();
-  assert.deepEqual((await visitor('/api/me')).data, { user: null, kakao: false, left: false });
+  assert.deepEqual((await visitor('/api/me')).data, { user: null, kakao: false, left: false, needs_consent: false });
   for (const path of ['/api/config', '/api/status', '/api/orders']) assert.equal((await visitor(path)).status, 401);
   assert.equal((await visitor('/api/orders', { amount: 10000, agree: true })).status, 401);
 
@@ -55,6 +55,9 @@ test('카카오 로그인: 인가 코드, 토큰, 사용자 정보 순서로 받
   assert.equal((await api(`/api/auth/kakao?code=good-code&state=${state}`)).location, '/');
   assert.deepEqual(calls, ['https://kauth.kakao.com/oauth/token', 'https://kapi.kakao.com/v2/user/me']);
   assert.equal((await api('/api/me')).data.user.nickname, '정언');
+  // 처음 들어온 카카오 사용자는 우리 약관에 먼저 동의한다
+  assert.equal((await api('/api/me')).data.needs_consent, true);
+  await api('/api/consent', { agree: { age: true, terms: true, privacy: true, overseas: true } });
   // 주문에 카카오 회원번호가 같이 저장된다.
   const { data: order } = await api('/api/orders', { amount: 10000, agree: true });
   const done = await api('/api/confirm', { orderId: order.orderId, paymentKey: 'mock_' + order.orderId, amount: 10000 });
