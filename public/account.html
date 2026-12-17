@@ -43,6 +43,18 @@
   </section>
 
   <!-- 아이디로 가입한 사람에게만 보인다 -->
+  <section aria-labelledby="nickname-title" id="nickname-section" hidden>
+    <h2 id="nickname-title">닉네임 바꾸기</h2>
+    <form class="fields" id="nickname-form">
+      <label for="nickname-new">새 닉네임</label>
+      <input id="nickname-new" name="nickname" type="text" maxlength="12" autocomplete="nickname" required aria-describedby="nickname-hint">
+      <p class="sub" id="nickname-hint">1자에서 12자까지 쓸 수 있습니다</p>
+      <button>닉네임 바꾸기</button>
+      <p class="note" role="status" id="nickname-note"></p>
+    </form>
+  </section>
+
+  <!-- 아이디로 가입한 사람에게만 보인다 -->
   <section aria-labelledby="password-title" id="password-section" hidden>
     <h2 id="password-title">비밀번호 바꾸기</h2>
     <form class="fields" id="password-form">
@@ -69,6 +81,14 @@
       <output id="recovery-code" hidden></output>
       <p class="note" role="status" id="recovery-note"></p>
     </form>
+  </section>
+
+  <!-- 아이디로 가입한 사람에게만 보인다 -->
+  <section aria-labelledby="all-title" id="all-section" hidden>
+    <h2 id="all-title">모든 기기에서 로그아웃</h2>
+    <p class="sub">다른 컴퓨터나 휴대폰에 로그인해 둔 것까지 모두 끊고, 이 기기도 로그아웃합니다. 비밀번호를 바꾸거나 복구 코드를 새로 받을 때도 다른 기기의 로그인은 자동으로 끊깁니다.</p>
+    <p><button class="small" id="logout-all" type="button">모든 기기에서 로그아웃</button></p>
+    <p class="note error" role="alert" id="all-note"></p>
   </section>
 
   <section aria-labelledby="leave-title" id="leave-section">

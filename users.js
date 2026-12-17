@@ -24,6 +24,10 @@ const leftTable = `CREATE TABLE IF NOT EXISTS krws_left (
   keep_until timestamptz NOT NULL DEFAULT now() + interval '5 years'
 )`;
 
+// 로그인 쿠키에 같이 넣는 세션 번호. 이 번호를 올리면 이전 번호가 적힌 쿠키는 모두 쓸 수 없게 된다.
+// 이미 만들어진 표에는 CREATE TABLE 이 다시 돌아도 칸이 늘지 않아서 따로 더한다.
+const sessionColumn = 'ALTER TABLE krws_users ADD COLUMN IF NOT EXISTS session_no integer NOT NULL DEFAULT 0';
+
 export const LOCK_AFTER = 5; // 연달아 이만큼 틀리면 5분 동안 잠근다
 
 export function openUsers(db) {
@@ -31,6 +35,7 @@ export function openUsers(db) {
   return {
     async createTables() {
       await db.query(table);
+      await db.query(sessionColumn);
       await db.query(leftTable);
     },
     // 새 회원을 넣는다. 이미 있는 아이디면 넣지 않고 undefined 를 돌려준다.
@@ -53,6 +58,12 @@ export function openUsers(db) {
     setPassword: (userId, passwordHash, recoveryHash) => db.query(
       'UPDATE krws_users SET password_hash = $2, recovery_hash = COALESCE($3, recovery_hash), failed = 0, locked_until = NULL WHERE user_id = $1',
       [userId, passwordHash, recoveryHash ?? null]),
+    // 세션 번호를 하나 올리고 새 번호를 돌려준다. 다른 기기의 로그인 쿠키는 이 순간부터 쓸 수 없다.
+    async newSession(userId) {
+      return (await one('UPDATE krws_users SET session_no = session_no + 1 WHERE user_id = $1 RETURNING session_no', [userId]))?.session_no;
+    },
+    // 닉네임만 바꾼다
+    setNickname: (userId, nickname) => db.query('UPDATE krws_users SET nickname = $2 WHERE user_id = $1', [userId, nickname]),
     // 탈퇴하면 회원 줄을 지운다
     remove: userId => db.query('DELETE FROM krws_users WHERE user_id = $1', [userId]),
     // 탈퇴 신청을 적는다. 이미 신청한 사람이면 처음 신청한 줄을 그대로 돌려준다.

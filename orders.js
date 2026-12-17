@@ -94,6 +94,10 @@ export function openOrders(db) {
     unsettled: (kakaoId, mode) => one(
       `SELECT count(*)::int AS count, COALESCE(sum(amount), 0)::int AS amount FROM krws_orders
        WHERE kakao_id = $1 AND mode = $2 AND status IN ${UNSETTLED}`, [kakaoId, mode]),
+    // 최근 24시간 동안 이 사람이 도우미에게 한 질문 수. 세기만 하고 적지는 않는다.
+    async askedToday(kakaoId) {
+      return (await one("SELECT count(*)::int AS n FROM krws_questions WHERE kakao_id = $1 AND created_at > now() - interval '1 day'", [kakaoId])).n;
+    },
     // 탈퇴한 사람의 흔적을 지운다. 주문은 발행량 기록으로 남기되 회원 번호를 left 로 바꿔서 누구 것인지 알 수 없게 하고,
     // 도우미 질문 횟수 기록은 지운다.
     async forget(kakaoId) {
