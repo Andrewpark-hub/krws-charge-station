@@ -9,7 +9,7 @@ test('운영 대조: 지갑 잔액과 issued 합계가 같다 (환불한 주문�
   await refund(api, first.orderId);
   // /api/ops 는 5초 캐시라서 환불까지 끝낸 뒤 한 번만 부른다
   const { reconcile } = (await api('/api/ops')).data;
-  assert.deepEqual([reconcile.wallet, reconcile.held], [30000, 30000]);
+  assert.deepEqual([reconcile.wallet, reconcile.held, reconcile.redeeming], [30000, 30000, 0]);
   assert.deepEqual(reconcile.burnedOnly, { count: 0, amount: 0, ids: [] });
   assert.equal(reconcile.slowRedeeming, 0);
 });
@@ -22,15 +22,16 @@ test('운영 대조: 소각만 된 주문(burned, refund_stuck)과 10분 넘은 
     await orders.add(id, amount, 'mock', 'mock');
     await db.query('UPDATE krws_orders SET status = $2 WHERE order_id = $1', [id, status]);
   };
-  await add('aaaaaaaa-1111', 10000, 'burned');
-  await add('bbbbbbbb-2222', 5000, 'refund_stuck');
-  await add('cccccccc-3333', 7000, 'issued');
-  await add('dddddddd-4444', 1000, 'redeeming'); // 방금 시작
-  await add('eeeeeeee-5555', 2000, 'redeeming'); // 소각 요청 후 20분
-  await db.query("INSERT INTO krws_sent (order_id, kind, created_at) VALUES ('dddddddd-4444', 'redeem', now()), ('eeeeeeee-5555', 'redeem', now() - interval '20 minutes')");
-  await add('ffffffff-6666', 3000, 'redeeming'); // 표시가 없으면 주문 시각 기준(방금)
+  await add('krws_aaaaaaaa1111', 10000, 'burned');
+  await add('krws_bbbbbbbb2222', 5000, 'refund_stuck');
+  await add('krws_cccccccc3333', 7000, 'issued');
+  await add('krws_dddddddd4444', 1000, 'redeeming'); // 방금 시작
+  await add('krws_eeeeeeee5555', 2000, 'redeeming'); // 소각 요청 후 20분
+  await db.query("INSERT INTO krws_sent (order_id, kind, created_at) VALUES ('krws_dddddddd4444', 'redeem', now()), ('krws_eeeeeeee5555', 'redeem', now() - interval '20 minutes')");
+  await add('krws_ffffffff6666', 3000, 'redeeming'); // 표시가 없으면 주문 시각 기준(방금)
   const result = await orders.reconcile('mock');
   assert.equal(result.held, 7000);
+  assert.equal(result.redeeming, 6000); // 1000 + 2000 + 3000
   assert.equal(result.burnedOnly.count, 2);
   assert.equal(result.burnedOnly.amount, 15000);
   assert.deepEqual(result.burnedOnly.ids.sort(), ['aaaaaaaa', 'bbbbbbbb']);

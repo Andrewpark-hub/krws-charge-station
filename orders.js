@@ -216,19 +216,24 @@ export function openOrders(db) {
          AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul'`, [kakaoId, mode]);
       return row.total;
     },
-    // 운영 화면의 대조 값. 시연 지갑 잔액과 맞춰 볼 "환불 안 한 주문(issued) 합계",
-    // 소각은 됐는데 환불이 끝나지 않은 주문(STUCK_AFTER_BURN)의 건수·금액·주문번호 앞 8글자,
+    // 운영 화면의 대조 값. 시연 지갑 잔액과 맞춰 볼 "환불 안 한 주문(issued) 합계"와 환불 중(redeeming) 합계,
+    // 소각은 됐는데 환불이 끝나지 않은 주문(STUCK_AFTER_BURN)의 건수·금액·주문번호 'krws_' 다음 8글자,
     // 10분 넘게 redeeming 인 주문 수. 주문번호는 앞 8글자만 꺼내고 주문한 사람은 꺼내지 않는다.
     async reconcile(mode) {
-      const held = await one("SELECT COALESCE(sum(amount), 0)::int AS total FROM krws_orders WHERE mode = $1 AND status = 'issued'", [mode]);
+      // redeeming 은 소각을 보냈지만 확인 전이라 지갑에 KRWS 가 아직 남아 있을 수 있어서 따로 센다.
+      const held = await one(
+        `SELECT COALESCE(sum(amount) FILTER (WHERE status = 'issued'), 0)::int AS total,
+                COALESCE(sum(amount) FILTER (WHERE status = 'redeeming'), 0)::int AS redeeming
+         FROM krws_orders WHERE mode = $1`, [mode]);
       const burned = (await db.query(
-        'SELECT left(order_id, 8) AS short, amount FROM krws_orders WHERE mode = $1 AND status = ANY($2) ORDER BY created_at DESC', [mode, STUCK_AFTER_BURN])).rows;
+        'SELECT substr(order_id, 6, 8) AS short, amount FROM krws_orders WHERE mode = $1 AND status = ANY($2) ORDER BY created_at DESC', [mode, STUCK_AFTER_BURN])).rows;
       // 소각을 요청한 시각은 krws_sent 에 있다. 없으면 주문 시각으로 대신한다.
       const slow = await one(
         `SELECT count(*)::int AS n FROM krws_orders o LEFT JOIN krws_sent s ON s.order_id = o.order_id AND s.kind = 'redeem'
          WHERE o.mode = $1 AND o.status = 'redeeming' AND COALESCE(s.created_at, o.created_at) < now() - interval '10 minutes'`, [mode]);
       return {
         held: held.total,
+        redeeming: held.redeeming,
         burnedOnly: { count: burned.length, amount: burned.reduce((sum, row) => sum + row.amount, 0), ids: burned.slice(0, 5).map(row => row.short) },
         slowRedeeming: slow.n,
       };
