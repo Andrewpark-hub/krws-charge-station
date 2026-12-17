@@ -7,7 +7,7 @@ import { startApp, tossKeys } from './helper.js';
 test('로그인하지 않았거나 쿠키를 고치면 충전소를 쓸 수 없다', async t => {
   const { api, client } = await startApp(t);
   const visitor = client();
-  assert.deepEqual((await visitor('/api/me')).data, { user: null, kakao: false, left: false, needs_consent: false });
+  assert.deepEqual((await visitor('/api/me')).data, { user: null, kakao: false, naver: false, google: false, left: false, needs_consent: false });
   for (const path of ['/api/config', '/api/status', '/api/orders']) assert.equal((await visitor(path)).status, 401);
   assert.equal((await visitor('/api/orders', { amount: 10000, agree: true })).status, 401);
 

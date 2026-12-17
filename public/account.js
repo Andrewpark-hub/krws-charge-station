@@ -10,11 +10,11 @@ async function init() {
   if (reply.status === 401) return location.replace('/');
   const me = await reply.json();
   const byId = me.via === 'id';
-  $('#my-via').textContent = { id: '아이디와 비밀번호', kakao: '카카오 로그인', mock: '모의 로그인' }[me.via];
+  $('#my-via').textContent = { id: '아이디와 비밀번호', kakao: '카카오 로그인', naver: '네이버 로그인', google: '구글 로그인', mock: '모의 로그인' }[me.via];
   $('#my-nickname').textContent = me.nickname;
   $('#my-place').textContent = me.place;
   $('#my-id-row').hidden = $('#my-created-row').hidden = $('#nickname-section').hidden = $('#all-section').hidden = $('#password-section').hidden = $('#recovery-section').hidden = $('#leave-password-row').hidden = !byId;
-  // 마지막으로 동의한 약관 버전과 때. 카카오로 들어온 사람도 보인다.
+  // 마지막으로 동의한 약관 버전과 때. 카카오, 네이버, 구글로 들어온 사람도 보인다.
   $('#my-agreed-row').hidden = !me.consent;
   if (me.consent) $('#my-agreed').textContent = `${day(me.consent.at)} (이용약관 ${me.consent.version})`;
   // 모의 로그인은 모든 사람이 같은 사용자라서 탈퇴할 수 없다
@@ -25,8 +25,10 @@ async function init() {
     $('#my-text').textContent = '비밀번호와 복구 코드는 되찾을 수 없게 바꾼 값으로만 저장돼 있어서 여기에 보여 줄 수 없습니다.';
     $('#leave-password').required = true;
   } else {
-    $('#my-text').textContent = me.via === 'kakao'
-      ? '카카오 회원번호는 충전 내역이 누구 것인지 구분하는 데 쓰고, 닉네임은 로그인 쿠키에만 담습니다.'
+    // 카카오, 네이버, 구글은 회원번호 이름만 다르고 쓰는 방법은 같다
+    const number = { kakao: '카카오 회원번호', naver: '네이버 회원 고유번호', google: '구글 계정 고유번호' }[me.via];
+    $('#my-text').textContent = number
+      ? number + '는 충전 내역이 누구 것인지 구분하는 데 쓰고, 닉네임은 로그인 쿠키에만 담습니다.'
       : '모의 로그인은 모든 사람이 같은 사용자로 들어갑니다.';
   }
 

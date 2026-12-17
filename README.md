@@ -40,7 +40,7 @@
 | `local.js` | 내 컴퓨터에서 서버를 켜는 파일 |
 | `lib/app.js` | 주문, 충전, 환불, 로그인, 참고 시세, 캔들, 최근 충전, 시연용 스위치 주소 |
 | `toss.js` | 토스 결제 승인과 취소 |
-| `auth.js` | 카카오 로그인, 로그인 쿠키, 비밀번호를 되찾을 수 없게 바꾸는 함수 |
+| `auth.js` | 카카오, 네이버, 구글 로그인, 로그인 쿠키, 비밀번호를 되찾을 수 없게 바꾸는 함수 |
 | `users.js` | 아이디로 가입한 회원 저장 (Postgres) |
 | `account.js` | 회원가입, 아이디 로그인, 비밀번호 다시 정하기, 내 정보, 탈퇴 주소 |
 | `chain.js` | KRWS 컨트랙트 부르기 (ethers) |
@@ -130,6 +130,10 @@ Vercel 무료(Hobby) 요금제와 Neon 무료 요금제 기준입니다. 순서�
 | `KAKAO_REST_API_KEY` | 카카오 개발자 콘솔의 앱, 플랫폼 키, REST API 키 |
 | `KAKAO_CLIENT_SECRET` | 같은 화면의 클라이언트 시크릿 |
 | `KAKAO_REDIRECT_URI` | 직접 적는다. `https://내주소.vercel.app/api/auth/kakao` |
+| `NAVER_CLIENT_ID` | 넣어도 되고 안 넣어도 된다. 네이버 개발자센터 내 애플리케이션의 Client ID. 없으면 네이버 버튼이 안 보인다 |
+| `NAVER_CLIENT_SECRET` | 같은 화면의 Client Secret |
+| `GOOGLE_CLIENT_ID` | 넣어도 되고 안 넣어도 된다. Google Cloud 콘솔의 Clients 페이지에서 만든 OAuth 클라이언트의 client ID. 없으면 구글 버튼이 안 보인다 |
+| `GOOGLE_CLIENT_SECRET` | 같은 클라이언트의 client secret |
 | `RPC_URL` | `.env` 의 값 그대로 |
 | `ISSUER_PRIVATE_KEY` | `npm run setup` 이 `.env` 에 만든 값 |
 | `AUDITOR_PRIVATE_KEY` | `npm run setup` 이 `.env` 에 만든 값 |
@@ -189,9 +193,22 @@ DB 는 Neon 을 골랐습니다. Vercel Marketplace 에서 프로젝트에 바�
 
 로그인하면 카카오 닉네임이 위에 보이고, 주문에 카카오 회원번호가 같이 저장됩니다. 충전 내역은 내 주문만 보입니다.
 
+## 네이버, 구글 로그인 설정
+
+`NAVER_CLIENT_ID` 와 `NAVER_CLIENT_SECRET` 이 둘 다 있으면 네이버 버튼이, `GOOGLE_CLIENT_ID` 와 `GOOGLE_CLIENT_SECRET` 이 둘 다 있으면 구글 버튼이 로그인 입구에 나옵니다. 없으면 버튼이 안 보이고 `/api/auth/naver`, `/api/auth/google` 은 404 입니다.
+
+각 콘솔에 등록하는 Callback URL(구글은 승인된 리디렉션 URI)은 아래와 같습니다. 서버가 요청이 들어온 주소로 이 값을 만들어서 따로 적는 환경 변수는 없습니다.
+
+| 어디 | 내 컴퓨터 | Vercel |
+| --- | --- | --- |
+| 네이버 | `http://localhost:3000/api/auth/naver/callback` | `https://krws-charge-station.vercel.app/api/auth/naver/callback` |
+| 구글 | `http://localhost:3000/api/auth/google/callback` | `https://krws-charge-station.vercel.app/api/auth/google/callback` |
+
+받는 것은 네이버 회원 고유번호와 별명, 구글 계정 고유번호(`sub`)와 이름뿐이고 이메일은 받지 않습니다. 회원 번호는 `naver:`, `google:` 을 앞에 붙여 저장해서 카카오 회원번호(숫자만)와 겹치지 않습니다. 같은 사람이 카카오와 구글로 들어오면 서로 다른 계정이고 합치지 않습니다. 처음 들어온 사람은 카카오와 같이 약관 동의 칸을 먼저 거칩니다.
+
 ## 회원가입과 개인정보
 
-들어오는 방법은 카카오 로그인, 그리고 아이디와 비밀번호 두 가지입니다. 로그인 입구에 로그인, 회원가입, 비밀번호 찾기 탭이 있습니다.
+들어오는 방법은 카카오 로그인(키를 넣으면 네이버, 구글 로그인도), 그리고 아이디와 비밀번호입니다. 로그인 입구에 로그인, 회원가입, 비밀번호 찾기 탭이 있습니다.
 
 ### 받는 것과 저장하는 방법
 
@@ -470,6 +487,7 @@ npm test
 | `test/partial-refund.test.js` | 18 | 시연용 쓰기와 부분 환불. 오래된 충전부터 빼는지, 3만 충전 1만 사용 뒤 2만만 소각하고 부분 취소하는지, 다 쓴 충전은 409 인지, 동시에 눌러도 소각과 취소가 한 번인지, 남은 것보다 많이 쓰면 400 인지, 같은 사용 번호는 한 번만 쓰는지, 블록에 못 들어간 사용을 장부에서 지우는지, 운영 대조가 쓴 금액을 빼고 맞는지 |
 | `test/spend-screens.test.js` | 7 | 환불 확인 칸의 금액 문구, 사용 탭의 시연용 표시, 환불정책 v2 문구, CSV 의 쓴 금액과 환불 금액 칸 |
 | `test/stuck.test.js` | 15 | 보내다 시간 초과가 난 발행과 소각, 노드에 닿지 못한 트랜잭션 다시 보내기, 가스비 ETH 가 없을 때 기다렸다 이어서 발행하기, 노드가 한도 초과로 답해도 결제를 취소하지 않는지, nonce 를 다른 트랜잭션이 먼저 써서 못 들어간 발행과 소각, 발행 표시만 남고 멈춘 주문 이어받기, 시간이 지난 잠금, redeeming 에 멈춘 환불 이어가기 |
+| `test/social-login.test.js` | 5 | 가짜 네이버, 구글 서버로 로그인, state 가 다를 때, 처음 온 사람의 동의, 키가 없을 때 버튼 숨김과 404, 카카오 회원번호와 안 겹치는지 |
 | `test/auth.test.js` | 4 | 로그인하지 않았거나 쿠키를 고쳤을 때, 카카오 로그인, live 키를 넣으면 서버가 안 켜지는지, 토스 승인 응답을 읽는 방법 |
 | `test/account.test.js` | 6 | 회원가입의 동의와 입력 확인, 비밀번호가 그대로 저장되지 않는지, 5번 틀리면 잠기는지, 복구 코드로 비밀번호 다시 정하기, 복구 코드 새로 받기, 내 정보와 탈퇴, 환불하지 않은 충전이 남은 채 탈퇴 신청하고 다시 들어와 환불한 뒤 탈퇴 마치기(아이디 회원과 카카오 회원) |
 | `test/session.test.js` | 8 | 모든 기기에서 로그아웃, 비밀번호 변경과 복구 코드 재설정 뒤 다른 기기가 끊기는지, 탈퇴와 탈퇴 신청, 번호가 없던 예전 쿠키, 닉네임 바꾸기, 도우미 남은 질문 수 |

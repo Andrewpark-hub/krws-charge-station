@@ -1,4 +1,4 @@
-// 로그인 입구. 아이디 로그인, 회원가입, 비밀번호 찾기 탭과 카카오 로그인 버튼.
+// 로그인 입구. 아이디 로그인, 회원가입, 비밀번호 찾기 탭과 카카오, 네이버, 구글 로그인 버튼.
 import { post, arrowTabs } from './api.js';
 
 const $ = selector => document.querySelector(selector);
@@ -56,17 +56,22 @@ function showRecovery({ recoveryCode }) {
 }
 
 // me 는 /api/me 의 답이다. kakao 가 참이면 카카오 로그인 버튼을, 아니면 모의 로그인 버튼을 보여 준다.
+// naver, google 이 참이면 그 버튼도 보여 준다.
 export function setupGate(me) {
   const button = $('#login-button');
   if (me.kakao) {
     button.classList.add('kakao');
     button.innerHTML = kakaoSymbol + '<span>카카오 로그인</span>';
-    // 카카오 버튼이 노랗게 채워져 있으므로 아이디 로그인 버튼은 테두리 버튼으로 둔다. 채운 버튼은 한 화면에 하나만 쓴다.
-    $('#signin-form button').classList.remove('primary');
   } else {
     button.textContent = '모의 로그인';
     $('#login-text').textContent = '카카오 로그인 키가 없어서 모의 사용자로 들어갑니다.';
   }
+  // 네이버, 구글 버튼은 서버에 그 키가 있을 때만 보여 준다. 하나라도 보이면 계정이 따로라는 안내도 같이 보여 준다.
+  $('#naver-button').hidden = !me.naver;
+  $('#google-button').hidden = !me.google;
+  $('#social-text').hidden = !me.naver && !me.google;
+  // 카카오나 네이버 버튼이 색으로 채워져 있으면 아이디 로그인 버튼은 테두리 버튼으로 둔다. 채운 버튼은 한 화면에 하나만 쓴다.
+  if (me.kakao || me.naver) $('#signin-form button').classList.remove('primary');
   if (new URLSearchParams(location.search).has('login')) $('#login-note').textContent = '로그인하지 못했습니다. 다시 시도해 주세요.';
 
   for (const tab of document.querySelectorAll('[data-gate]')) tab.onclick = () => setTab(tab.dataset.gate);
@@ -101,7 +106,7 @@ export function setupGate(me) {
   $('#login').hidden = false;
 }
 
-// 카카오로 처음 들어왔거나 약관 버전이 바뀐 사람에게 동의 칸을 보여 준다.
+// 카카오, 네이버, 구글로 처음 들어왔거나 약관 버전이 바뀐 사람에게 동의 칸을 보여 준다.
 // 동의하면 true, "동의하지 않고 환불과 내역만 보기" 를 누르면 false 로 끝난다. 동의하지 않으면 충전만 꺼진다.
 export function askConsent() {
   const form = $('#consent-form');

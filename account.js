@@ -3,7 +3,7 @@
 import express from 'express';
 import { randomBytes } from 'node:crypto';
 import { hashSecret, checkSecret, newRecoveryCode, plainCode } from './auth.js';
-import { LOCK_AFTER, SIGNUP_PER_IP, CONSENT_ITEMS, consentKey } from './users.js';
+import { LOCK_AFTER, SIGNUP_PER_IP, CONSENT_ITEMS, consentKey, loginKind } from './users.js';
 
 const idRule = /^[a-z0-9_]{4,20}$/;
 // 비밀번호는 10자에서 72자까지이고 영문과 숫자가 모두 들어 있어야 한다. 아이디와 같으면 안 된다.
@@ -121,7 +121,7 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
     const last = consentKey(me.id) && await users.lastConsent(consentKey(me.id));
     const consent = last ? { version: last.version, at: last.at } : null;
     if (user) return res.json({ via: 'id', loginId: user.login_id, nickname: user.nickname, createdAt: user.created_at, agreedAt: user.agreed_at, place, unsettled, left, consent });
-    res.json({ via: me.id === 'mock' ? 'mock' : 'kakao', nickname: me.nickname, place, unsettled, left, consent });
+    res.json({ via: loginKind(me.id), nickname: me.nickname, place, unsettled, left, consent });
   });
 
   // 약관 동의. 카카오로 처음 들어왔거나 약관 버전이 바뀐 사람이 로그인한 뒤 동의 칸에서 보낸다.
@@ -186,7 +186,7 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
   });
 
   // 탈퇴. 정산이 다 끝났으면 회원 줄을 지우고, 주문에 적힌 회원 번호를 지워서 누구의 주문이었는지 알 수 없게 한다.
-  // 카카오로 들어온 사람은 회원 줄이 없으므로 주문의 카카오 회원번호만 지운다.
+  // 카카오, 네이버, 구글로 들어온 사람은 회원 줄이 없으므로 주문에 적힌 그 회원번호만 지운다.
   // 정산이 안 끝난 충전이 있으면 바로 지우지 않는다. 지우면 그 사람이 남은 돈을 돌려받을 길이 없어지기 때문이다.
   // 이때는 건수를 알려 주고, 본인이 keep 을 보내 한 번 더 확인하면 탈퇴 신청으로 적어 두고 기록은 5년 동안 남긴다.
   router.post('/account/leave', async (req, res) => {

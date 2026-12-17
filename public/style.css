@@ -36,6 +36,11 @@
   --color-warn-wash: #2a2410;
   --color-kakao: #fee500;
   --color-kakao-ink: rgba(0, 0, 0, 0.85);
+  /* 네이버 버튼의 초록은 공식 버튼 이미지(NAVER_login_KR)에서 그대로 읽은 값이다. 구글 버튼은 구글 가이드의 Light 테마 색이다 */
+  --color-naver: #03a94d;
+  --color-google: #ffffff;
+  --color-google-line: #747775;
+  --color-google-ink: #1f1f1f;
   /* 차트의 거래량 막대 색. 차트 라이브러리가 읽을 수 있게 rgba 로 적는다 */
   --color-vol-up: rgba(245, 88, 107, 0.45);
   --color-vol-down: rgba(91, 152, 248, 0.45);
@@ -212,6 +217,8 @@ a.button.primary.secondary { color: var(--color-ink); background: var(--color-pa
 a.button.primary.secondary:hover { background: var(--color-paper-3); }
 button:disabled, button.primary:disabled { background: var(--color-paper-3); color: var(--color-muted); box-shadow: none; cursor: default; transform: none; }
 a.button.kakao, a.button.kakao:hover { background: var(--color-kakao); color: var(--color-kakao-ink); box-shadow: none; gap: var(--space-xs); }
+a.button.naver, a.button.naver:hover { background: var(--color-naver); color: #fff; box-shadow: none; gap: 8px; }
+a.button.google, a.button.google:hover { background: var(--color-google); color: var(--color-google-ink); box-shadow: inset 0 0 0 1px var(--color-google-line); gap: var(--space-xs); }
 .small, button.small, a.small { display: inline-flex; align-items: center; width: auto; min-height: var(--control); padding: 0 var(--space-sm); font-size: var(--text-sm); font-weight: 600;
   border-radius: var(--radius); background: var(--color-paper-2); color: var(--color-ink-2); box-shadow: inset 0 0 0 1px var(--color-rule-2); text-decoration: none; white-space: nowrap; }
 button.small:hover, a.small:hover { background: var(--color-paper-3); color: var(--color-ink); }
