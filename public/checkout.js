@@ -31,6 +31,7 @@ let orders = [];
 let historyTab; // 내역 탭(history.js). 브라우저의 history 와 이름이 겹치지 않게 한다
 const running = {}; // 지금 환불을 진행 중인 주문번호
 let confirming = null; // 환불 확인을 기다리는 주문번호
+let reason = ''; // 환불 확인 칸에서 고른 사유. 비어 있으면 고르지 않은 것이다
 const messages = {}; // 주문번호별 환불 결과 문구
 let payReady = false; // 결제위젯이 뜨고 충전할 수 있는 회원이면 참
 let paying = false;   // 주문을 만들고 결제창을 여는 중이면 참
@@ -364,6 +365,7 @@ function orderItem(order, withRefund) {
   // 예외 체험으로 만든 주문은 상태 옆에 체험이라고 붙여서 보통 충전과 구분한다
   if (order.trial) item.querySelector('.tag').after(' ', el('span', { className: 'tag trial', textContent: '체험' }));
   if (order.reason) item.append(el('p', { className: 'sub', textContent: order.reason }));
+  if (order.refund_reason) item.append(el('p', { className: 'sub', textContent: '환불 사유: ' + order.refund_reason }));
   if (withRefund) {
     // 아직 환불하지 않은 충전에는 청약철회 기간(D-n, 마감 시각)을 보여 준다
     if (order.status === 'issued') item.append(el('p', { className: 'sub', textContent: withdrawText(order) }));
@@ -378,6 +380,7 @@ function orderItem(order, withRefund) {
         button.onclick = () => {
           if (order.status !== 'issued') return refund(id);
           confirming = id;
+          reason = '';
           drawOrders();
           // 목록을 다시 그리면 누른 버튼이 사라진다. 키보드로 쓰는 사람이 길을 잃지 않게 취소 버튼으로 포커스를 옮긴다.
           $('#refund-list .confirm').parentElement.querySelector('.row button').focus();
@@ -390,9 +393,13 @@ function orderItem(order, withRefund) {
         cancel.onclick = () => { confirming = null; drawOrders(); };
         row.append(cancel);
         const burn = el('button', { className: 'small danger', textContent: `${num(order.amount)} KRWS 소각하고 환불`, disabled: true });
-        burn.onclick = () => { confirming = null; refund(id); };
+        burn.onclick = () => { confirming = null; refund(id, reason); };
         setTimeout(() => { burn.disabled = false; }, 700);
-        item.append(el('div', { className: 'confirm' }, el('p', { className: 'sub', textContent: '소각은 되돌릴 수 없습니다.' }), burn));
+        // 사유는 고르지 않아도 환불된다
+        const pick = el('select', { id: 'refund-reason-' + id, onchange: () => { reason = pick.value; } },
+          el('option', { value: '', textContent: '선택 안 함' }), ...config.refundReasons.map(text => el('option', { value: text, textContent: text, selected: text === reason })));
+        item.append(el('div', { className: 'confirm' }, el('p', { className: 'sub', textContent: '소각은 되돌릴 수 없습니다.' }),
+          el('label', { className: 'sub reason' }, '환불 사유(선택) ', pick), burn));
       }
     }
     // 토스가 취소를 거절해서 멈춘 주문. 운영자가 토스에서 직접 취소한 뒤 누르면 서버가 조회해서 환불 완료로 맞춘다.
@@ -454,13 +461,13 @@ function refundSteps(order, active) {
 }
 
 // 환불. 서버는 소각 → 블록 확인 → 결제 취소 순서로 요청 한 번에 한 단계씩 진행한다.
-async function refund(id) {
+async function refund(id, why = '') {
   const before = status.balance;
   const wasStuck = orders.find(order => order.order_id === id)?.status === 'refund_stuck';
   running[id] = true;
   delete messages[id];
   drawOrders();
-  const last = await follow('/api/refund', { orderId: id }, refunding, ({ data }) => {
+  const last = await follow('/api/refund', { orderId: id, ...(why && { reason: why }) }, refunding, ({ data }) => {
     if (data.order) orders = orders.map(order => order.order_id === id ? data.order : order);
     drawOrders();
   });

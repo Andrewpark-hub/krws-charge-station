@@ -309,6 +309,8 @@ button.link:hover, a.link:hover { background: none; color: var(--color-ink); }
 /* 환불 확인 칸. 처음 버튼과 다른 줄, 다른 자리에 소각 버튼을 둔다 */
 .confirm { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; margin-top: var(--space-xs); padding: var(--space-xs) var(--space-sm); background: var(--color-warn-wash); }
 .confirm .sub { color: var(--color-warn); }
+.confirm .reason { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
+.confirm select { min-height: 36px; padding: 0 var(--space-xs); font: inherit; font-size: var(--text-sm); color: var(--color-ink); background: var(--color-paper-2); border: 1px solid var(--color-edge); border-radius: var(--radius); }
 #more { margin-top: var(--space-sm); }
 
 /* 주문 상태 표시. 끝난 충전은 초록, 실패와 거절은 노랑이다 */

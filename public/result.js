@@ -36,6 +36,9 @@ function drawReceipt(order, config) {
   for (const [id, value] of [['paid', order.paid_at], ['issued', order.issued_at], ['burned', order.burned_at]]) {
     $('#r-' + id).textContent = value ? time(value) : '-';
   }
+  // 환불 사유는 고른 주문에만 보인다
+  $('#r-reason-label').hidden = $('#r-reason').hidden = !order.refund_reason;
+  $('#r-reason').textContent = order.refund_reason || '';
   $('#r-order').textContent = order.order_id;
   $('#r-note').textContent = config.mode === 'toss-test'
     ? '토스 테스트 결제라서 실제 돈은 빠져나가지 않았고, 토스의 카드 영수증(매출전표)도 발급되지 않습니다. 이 확인서는 이 서비스가 기록한 내용입니다.'
