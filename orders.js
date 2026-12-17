@@ -137,6 +137,14 @@ export function openOrders(db) {
     unsettled: (kakaoId, mode) => one(
       `SELECT count(*)::int AS count, COALESCE(sum(amount), 0)::int AS amount FROM krws_orders
        WHERE kakao_id = $1 AND mode = $2 AND status IN ${UNSETTLED}`, [kakaoId, mode]),
+    // 이 사람이 오늘(한국 시간 0시부터) 충전한 금액 합계. 결제까지 간 주문만 세고, 환불한 것도 오늘 충전한 것으로 센다.
+    async todayTotal(kakaoId, mode) {
+      const row = await one(
+        `SELECT COALESCE(sum(amount), 0)::int AS total FROM krws_orders
+         WHERE kakao_id = $1 AND mode = $2 AND status IN ${UNSETTLED.replace(')', ", 'refunded')")}
+         AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul'`, [kakaoId, mode]);
+      return row.total;
+    },
     // 최근 24시간 동안 이 사람이 도우미에게 한 질문 수. 세기만 하고 적지는 않는다.
     async askedToday(kakaoId) {
       return (await one("SELECT count(*)::int AS n FROM krws_questions WHERE kakao_id = $1 AND created_at > now() - interval '1 day'", [kakaoId])).n;

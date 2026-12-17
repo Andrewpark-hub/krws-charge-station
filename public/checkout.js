@@ -6,6 +6,7 @@ import { setupChart, tick, setTotalSupply } from './chart.js';
 import { setupFeed, load as loadFeed } from './feed.js';
 import { stepsPanel, showUnpaid, trackOrder } from './steps.js';
 import { setupGate } from './gate.js';
+import { setupAmount, clearCustom } from './amount.js';
 import { setupHistory } from './history.js';
 import { refundStuck, stuckOrders, chargeBlock, tossMessage } from './rules.js';
 import { appendWatchButton } from './wallet.js';
@@ -24,7 +25,7 @@ const labels = {
 };
 const refunding = ['issued', 'redeeming', 'burned']; // 환불이 아직 안 끝난 상태
 const demoKey = new URLSearchParams(location.search).get('demo');
-let config, status, amount, mock, local;
+let config, status, amount, mock, local, refreshToday;
 let orders = [];
 let historyTab; // 내역 탭(history.js). 브라우저의 history 와 이름이 겹치지 않게 한다
 const running = {}; // 지금 환불을 진행 중인 주문번호
@@ -57,9 +58,9 @@ async function init() {
   $('#wallet').replaceChildren('시연용 지갑 ', address);
   appendWatchButton($('#wallet'), config);
   $('#info-network').textContent = local ? '로컬 연습 체인 (anvil)' : 'Sepolia 테스트넷';
-  // 입금 정보. 금액은 서버가 정한 세 가지 가운데 가장 작은 것과 큰 것이다.
-  $('#info-min').textContent = num(Math.min(...config.amounts)) + '원';
-  $('#info-max').textContent = num(Math.max(...config.amounts)) + '원';
+  // 입금 정보. 금액은 서버가 정한 직접 입력 범위다.
+  $('#info-min').textContent = num(config.minAmount) + '원';
+  $('#info-max').textContent = num(config.maxAmount) + '원';
   $('#info-daily').textContent = short(config.dailyLimit) + ' KRWS (모든 사용자 합계)';
 
   // 탭. 충전, 환불, 내역 중 하나만 보인다. 위 메뉴의 충전, 내역 링크도 같은 탭을 연다.
@@ -71,20 +72,25 @@ async function init() {
 
   // 충전 금액 버튼
   let widgets;
+  // 금액을 정하면 표시와 결제창 금액을 바꾼다. button 은 눌린 빠른 버튼이고, 직접 입력이면 없다.
+  function pick(value, button) {
+    amount = value;
+    for (const other of $('#amounts').children) {
+      other.classList.toggle('on', other === button);
+      other.setAttribute('aria-pressed', other === button);
+    }
+    if (button) clearCustom();
+    $('#amount-value').textContent = num(amount);
+    drawPay();
+    if (widgets) widgets.setAmount({ currency: 'KRW', value: amount });
+  }
   for (const value of config.amounts) {
     const button = el('button', { type: 'button', className: 'amount', textContent: value / 10000 + '만 원' });
-    button.onclick = () => {
-      amount = value;
-      for (const other of $('#amounts').children) {
-        other.classList.toggle('on', other === button);
-        other.setAttribute('aria-pressed', other === button);
-      }
-      $('#amount-value').textContent = num(amount);
-      drawPay();
-      if (widgets) widgets.setAmount({ currency: 'KRW', value: amount });
-    };
+    button.onclick = () => pick(value, button);
     $('#amounts').append(button);
   }
+  refreshToday = setupAmount(config, value => pick(value));
+  refreshToday();
   $('#amounts').firstChild.click();
   $('#loading').hidden = true;
   $('#app').hidden = false;
@@ -319,6 +325,7 @@ async function loadOrders() {
   const reply = await get('/api/orders');
   orders = reply.orders;
   drawOrders();
+  if (refreshToday) refreshToday().catch(() => {});
   historyTab ??= setupHistory(order => orderItem(order, false));
   historyTab.reload(reply);
 }
