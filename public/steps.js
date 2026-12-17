@@ -63,11 +63,8 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
   const items = [...$('.steps').children];
   let shown = 0;        // 화면에 결과를 그린 단계 수
   let waitingSince = 0; // 블록 확인을 기다리기 시작한 시각
-  // 기다리는 동안 지난 초를 1초마다 고친다
-  setInterval(() => {
-    const elapsed = $('.elapsed');
-    if (elapsed && waitingSince) elapsed.textContent = Math.round((Date.now() - waitingSince) / 1000);
-  }, 1000);
+  // 칸이 화면에서 지워지면(차트로 돌아가기) 서버에 더 묻지 않고 멈춘다
+  const stopped = () => !root.isConnected;
 
   // 한 단계의 모양(완료, 실패, 진행 중)과 설명을 바꾼다.
   function paint(index, state, text = '') {
@@ -142,7 +139,8 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
     else if (refundStuck.includes(order?.status)) say(note, '환불이 아직 끝나지 않았습니다. 아래 단추로 이어서 끝낼 수 있습니다.');
     else if (working.includes(order?.status)) say(note, (data.message || '') + ' 아직 끝나지 않았습니다. 충전 내역에서 이어서 확인할 수 있습니다.', true);
     else if (data.repeated && pressed && order.status === 'issued') say(note, `이미 처리한 주문입니다. 다시 발행하지 않았습니다. 지금 잔액은 ${num((await get('/api/status?fresh=1')).balance)} KRWS입니다.`);
-    else if (data.repeated && pressed) say(note, '이미 끝난 주문입니다. 다시 결제하거나 발행하지 않았습니다.');
+    // 같은 successUrl 로 새로고침해 끝난 주문을 다시 열면 누르지 않아도 이 안내를 보여 준다
+    else if (data.repeated) say(note, '이미 끝난 주문입니다. 다시 결제하거나 발행하지 않았습니다.');
     else say(note, '');
 
     if (order?.issue_tx) {
@@ -169,7 +167,14 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
 
   async function run(pressed) {
     $('.repeat').disabled = true;
-    await follow('/api/confirm', body, working, (reply, running) => show(reply, running, pressed));
+    // 기다리는 동안 지난 초를 1초마다 고친다. 칸을 닫거나 요청이 끝나면 멈춘다.
+    const timer = setInterval(() => {
+      if (stopped()) return clearInterval(timer);
+      const elapsed = $('.elapsed');
+      if (elapsed && waitingSince) elapsed.textContent = Math.round((Date.now() - waitingSince) / 1000);
+    }, 1000);
+    await follow('/api/confirm', body, working, (reply, running) => show(reply, running, pressed), stopped);
+    clearInterval(timer);
     $('.repeat').disabled = false;
   }
   $('.repeat').onclick = () => run(true);
