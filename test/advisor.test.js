@@ -35,7 +35,7 @@ test('도우미: 로그인, 질문 모양, 길이, 하루 횟수를 확인한다
   assert.equal((await ask()).status, 200);
   const third = await ask();
   assert.equal(third.status, 429);
-  assert.equal(third.data.message, '도우미는 하루 2번까지 쓸 수 있습니다. 내일 다시 물어봐 주세요.');
+  assert.equal(third.data.message, '도우미는 한 사람이 하루 2번까지 쓸 수 있습니다. 내일 다시 물어봐 주세요.');
   assert.equal(claude.calls.length, 2);
 });
 
@@ -45,4 +45,23 @@ test('도우미: 거절하면 안내 문구를 돌려주고, API 키가 없으�
   const off = await startApp(t);
   assert.equal((await off.api('/api/config')).data.advisor, false);
   assert.equal((await off.api('/api/advisor', { history: [{ role: 'user', text: '질문' }] })).status, 503);
+});
+
+test('도우미: 답 길이를 1000토큰으로 제한한다', async t => {
+  const claude = fakeClaude();
+  const { api } = await startApp(t, { advisor: claude });
+  await api('/api/advisor', { history: [{ role: 'user', text: '질문' }] });
+  assert.equal(claude.calls[0].max_tokens, 1000);
+});
+
+test('도우미: 모든 사람 합계 하루 한도에 걸리면 안내하고 Claude 를 부르지 않는다', async t => {
+  const claude = fakeClaude();
+  const { api } = await startApp(t, { advisor: claude, env: { ADVISOR_TOTAL_DAILY_LIMIT: '2' } });
+  const ask = () => api('/api/advisor', { history: [{ role: 'user', text: '질문' }] });
+  assert.equal((await ask()).status, 200);
+  assert.equal((await ask()).status, 200);
+  const third = await ask();
+  assert.equal(third.status, 429);
+  assert.equal(third.data.message, '오늘은 도우미를 쓰는 사람이 많아 질문을 더 받지 못합니다. 내일 다시 물어봐 주세요.');
+  assert.equal(claude.calls.length, 2);
 });

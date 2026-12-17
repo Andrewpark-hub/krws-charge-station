@@ -32,7 +32,8 @@ const tables = [
   `ALTER TABLE krws_orders
     ADD COLUMN IF NOT EXISTS paid_at timestamptz,
     ADD COLUMN IF NOT EXISTS issued_at timestamptz,
-    ADD COLUMN IF NOT EXISTS burned_at timestamptz`,
+    ADD COLUMN IF NOT EXISTS burned_at timestamptz,
+    ADD COLUMN IF NOT EXISTS pay_method text`,
   // 도우미에게 질문한 기록. 한 사람이 하루에 물을 수 있는 횟수를 세는 데 쓴다.
   `CREATE TABLE IF NOT EXISTS krws_questions (
     kakao_id text NOT NULL,
@@ -44,6 +45,13 @@ const tables = [
 // 환불이나 결제 취소가 진행 중인 것이다. created(결제 전), rejected, canceled, refunded 는 돈이 남아 있지 않다.
 const UNSETTLED = "('paid', 'issuing', 'issued', 'failed', 'redeeming', 'burned')";
 
+// 내역 탭의 상태 필터. 이름은 화면과 주소(?status=)에서 같이 쓴다.
+export const filters = {
+  done: ['issued'],
+  refund: ['redeeming', 'burned', 'refunded'],
+  fail: ['rejected', 'failed', 'canceled'],
+};
+
 export function openOrders(db) {
   const one = async (sql, values) => (await db.query(sql, values)).rows[0];
   return {
@@ -54,13 +62,28 @@ export function openOrders(db) {
     // kakaoId 는 주문한 사람의 카카오 회원번호다. 모의 로그인이면 mock 이 들어간다.
     add: (orderId, amount, mode, kakaoId) =>
       one('INSERT INTO krws_orders (order_id, amount, mode, kakao_id) VALUES ($1, $2, $3, $4) RETURNING *', [orderId, amount, mode, kakaoId]),
-    find: orderId => one('SELECT * FROM krws_orders WHERE order_id = $1', [String(orderId)]),
-    // 내 주문 가운데 결제까지 간 것만 최근 순으로 보여 준다.
-    async list(kakaoId, mode) {
-      return (await db.query(
-        "SELECT * FROM krws_orders WHERE kakao_id = $1 AND mode = $2 AND status <> 'created' ORDER BY created_at DESC LIMIT 30",
-        [kakaoId, mode])).rows;
+    // 결제하지 않고 하루가 지난 주문(created)을 지운다. 이 상태에서는 발행·소각 표시(krws_sent)가 없다.
+    dropStale: () => db.query("DELETE FROM krws_orders WHERE status = 'created' AND created_at < now() - interval '1 day'"),
+    // 이 사람이 최근 1분 동안 만든 주문 수
+    async recentCount(kakaoId) {
+      return (await one("SELECT count(*)::int AS n FROM krws_orders WHERE kakao_id = $1 AND created_at > now() - interval '1 minute'", [kakaoId])).n;
     },
+    find: orderId => one('SELECT * FROM krws_orders WHERE order_id = $1', [String(orderId)]),
+    // 내 주문 가운데 결제까지 간 것만 최근 순으로 보여 준다. group 은 내역 탭의 필터(filters 의 이름), offset 은 건너뛸 개수다.
+    // 한 건 더 읽어서 다음 쪽이 있는지 알려 준다.
+    async list(kakaoId, mode, { group, offset = 0, limit = 30 } = {}) {
+      const states = filters[group];
+      const rows = (await db.query(
+        `SELECT * FROM krws_orders WHERE kakao_id = $1 AND mode = $2 AND status <> 'created'${states ? ' AND status = ANY($5)' : ''}
+         ORDER BY created_at DESC, order_id LIMIT $3 OFFSET $4`,
+        [kakaoId, mode, limit + 1, offset, ...(states ? [states] : [])])).rows;
+      return { orders: rows.slice(0, limit), more: rows.length > limit };
+    },
+    // 내 누적 충전(발행까지 간 주문)과 환불한 금액. 환불하지 않은 보유분은 unsettled 로 따로 구한다.
+    totals: (kakaoId, mode) => one(
+      `SELECT COALESCE(sum(amount) FILTER (WHERE status = ANY($3)), 0)::int AS charged,
+              COALESCE(sum(amount) FILTER (WHERE status = 'refunded'), 0)::int AS refunded
+       FROM krws_orders WHERE kakao_id = $1 AND mode = $2`, [kakaoId, mode, ['issued', 'redeeming', 'burned', 'refunded']]),
     // 상태가 from 인 주문만 고치고, 고친 주문을 돌려준다.
     // 다른 요청이 먼저 상태를 바꿨으면 아무것도 고치지 않고 undefined 를 돌려준다.
     update(orderId, from, fields) {
@@ -76,19 +99,39 @@ export function openOrders(db) {
     release: (orderId, kind) => db.query('DELETE FROM krws_sent WHERE order_id = $1 AND kind = $2', [orderId, kind]),
     // 화면의 "최근 충전과 환불" 목록, 발행량 차트, 예상 도착 시간에 쓰는 값.
     // 모든 사람의 주문을 보지만 누구의 주문인지와 주문번호는 꺼내지 않는다.
-    async activity(mode) {
+    // 기록이 쌓여도 응답이 커지지 않게 changes 는 가장 최근 limit 건만 준다. 대신 전체 합계(issued, burned)를 따로 센다.
+    async activity(mode, limit = 200) {
       // 발행이 확인된 주문은 그 시각에 +금액, 소각이 확인된 주문은 -금액. 시각 칸이 비어 있는 예전 주문은 주문 시각으로 대신한다.
+      // 최근 것부터 limit 건을 가져온 뒤 오래된 것부터 놓는다. 같은 시각이면 발행(+)이 소각(-)보다 앞이다.
       const changes = (await db.query(
-        `SELECT COALESCE(issued_at, created_at) AS at, amount FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
-         UNION ALL
-         SELECT COALESCE(burned_at, created_at), -amount FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL
-         ORDER BY at, amount DESC`, [mode])).rows;
+        `SELECT at, amount FROM (
+           SELECT COALESCE(issued_at, created_at) AS at, amount FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
+           UNION ALL
+           SELECT COALESCE(burned_at, created_at), -amount FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL
+         ) AS all_changes ORDER BY at DESC, amount ASC LIMIT $2`, [mode, limit])).rows.reverse();
+      // 전체 기간의 발행과 소각 합계(원 단위, 주문 기준)
+      const sums = await one(
+        `SELECT COALESCE(sum(amount) FILTER (WHERE issue_block IS NOT NULL), 0)::int AS issued,
+                COALESCE(sum(amount) FILTER (WHERE redeem_block IS NOT NULL), 0)::int AS burned
+         FROM krws_orders WHERE mode = $1`, [mode]);
       // 최근 10건에서 결제 승인부터 발행 확인까지 걸린 시간의 평균(초)
       const arrival = await one(
         `SELECT round(avg(seconds))::int AS seconds, count(*)::int AS count FROM (
            SELECT extract(epoch FROM issued_at - paid_at) AS seconds FROM krws_orders
            WHERE mode = $1 AND paid_at IS NOT NULL AND issued_at IS NOT NULL ORDER BY issued_at DESC LIMIT 10) AS last`, [mode]);
-      return { changes, arrival };
+      return { changes, arrival, issued: sums.issued, burned: sums.burned };
+    },
+    // 하루(zone 시간대 기준)마다 확인된 충전(발행)과 환불(소각) 금액. 최근 days 일, 오래된 날부터.
+    async daily(mode, zone = 'Asia/Seoul', days = 30) {
+      return (await db.query(
+        `SELECT day, sum(issued)::bigint AS issued, sum(burned)::bigint AS burned FROM (
+           SELECT to_char(COALESCE(issued_at, created_at) AT TIME ZONE $3, 'YYYY-MM-DD') AS day, amount AS issued, 0 AS burned
+             FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
+           UNION ALL
+           SELECT to_char(COALESCE(burned_at, created_at) AT TIME ZONE $3, 'YYYY-MM-DD'), 0, amount
+             FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL) AS moves
+         WHERE day >= to_char(now() AT TIME ZONE $3 - make_interval(days => $2), 'YYYY-MM-DD')
+         GROUP BY day ORDER BY day`, [mode, days - 1, zone])).rows.map(row => ({ day: row.day, issued: Number(row.issued), burned: Number(row.burned) }));
     },
     // 이 사람의 정산이 안 끝난 주문 수와 금액 합계
     unsettled: (kakaoId, mode) => one(
@@ -102,19 +145,28 @@ export function openOrders(db) {
          AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul'`, [kakaoId, mode]);
       return row.total;
     },
+    // 최근 24시간 동안 이 사람이 도우미에게 한 질문 수. 세기만 하고 적지는 않는다.
+    async askedToday(kakaoId) {
+      return (await one("SELECT count(*)::int AS n FROM krws_questions WHERE kakao_id = $1 AND created_at > now() - interval '1 day'", [kakaoId])).n;
+    },
     // 탈퇴한 사람의 흔적을 지운다. 주문은 발행량 기록으로 남기되 회원 번호를 left 로 바꿔서 누구 것인지 알 수 없게 하고,
     // 도우미 질문 횟수 기록은 지운다.
     async forget(kakaoId) {
       await db.query("UPDATE krws_orders SET kakao_id = 'left' WHERE kakao_id = $1", [kakaoId]);
       await db.query('DELETE FROM krws_questions WHERE kakao_id = $1', [kakaoId]);
     },
-    // 질문 하나를 적고, 최근 24시간 동안 이 사람이 한 질문 수를 돌려준다.
-    async countQuestion(kakaoId) {
+    // 최근 24시간 동안 이 사람이 한 질문 수(mine)와 모든 사람의 질문 수(total)
+    async countQuestions(kakaoId) {
       // 하루치만 세므로 이틀이 지난 기록은 지운다
       await db.query("DELETE FROM krws_questions WHERE created_at < now() - interval '2 days'");
+      const row = await one(
+        `SELECT count(*)::int AS total, (count(*) FILTER (WHERE kakao_id = $1))::int AS mine
+         FROM krws_questions WHERE created_at > now() - interval '1 day'`, [kakaoId]);
+      return { mine: row.mine, total: row.total };
+    },
+    // 질문 하나를 적는다. 한도에 걸린 질문은 적지 않아서 한 사람이 합계 한도를 혼자 다 쓰지 못한다.
+    async addQuestion(kakaoId) {
       await db.query('INSERT INTO krws_questions (kakao_id) VALUES ($1)', [kakaoId]);
-      const row = await one("SELECT count(*)::int AS n FROM krws_questions WHERE kakao_id = $1 AND created_at > now() - interval '1 day'", [kakaoId]);
-      return row.n;
     },
   };
 }

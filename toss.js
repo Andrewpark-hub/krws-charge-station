@@ -30,7 +30,8 @@ async function request(path, options, secret, fetchImpl) {
 export async function confirmToss(input, secret, fetchImpl) {
   const { orderId, paymentKey } = input;
   const mine = data => data?.orderId === orderId && data.paymentKey === paymentKey && data.currency === 'KRW';
-  const paid = data => ({ outcome: 'paid', totalAmount: data.totalAmount });
+  // method 는 카드, 간편결제 같은 결제 수단. 간편결제면 토스페이 같은 업체 이름도 붙인다.
+  const paid = data => ({ outcome: 'paid', totalAmount: data.totalAmount, ...(data.method && { method: data.method + (data.easyPay?.provider ? `(${data.easyPay.provider})` : '') }) });
 
   // 같은 주문을 다시 요청해도 승인이 두 번 되지 않게 멱등키를 붙인다.
   const result = await request('confirm', {
