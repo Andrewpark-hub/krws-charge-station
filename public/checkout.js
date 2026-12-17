@@ -1,6 +1,5 @@
 // 충전 화면. 로그인, 금액 고르기, 결제창 열기, 충전 내역과 환불, 시연용 스위치
-import { get, post, follow, sleep, num, short, shortHash, txLink, say } from './api.js';
-import { tabKeys } from './tabs.js';
+import { get, post, follow, sleep, num, short, shortHash, txLink, say, arrowTabs } from './api.js';
 import { setupAdvisor } from './ask.js';
 import { setupPrices } from './ticker.js';
 import { setupChart, tick, setTotalSupply } from './chart.js';
@@ -56,7 +55,7 @@ async function init() {
 
   // 탭. 충전, 환불, 내역 중 하나만 보인다. 위 메뉴의 충전, 내역 링크도 같은 탭을 연다.
   for (const tab of document.querySelectorAll('[data-tab]')) tab.onclick = () => setTab(tab.dataset.tab);
-  tabKeys($('.panel .tabs'));
+  arrowTabs($('.panel .tabs'));
   // 충전하고 결과 화면에서 돌아와도 보던 탭이 그대로 열리게 한다. 탈퇴를 신청한 사람은 환불 탭부터 연다.
   setTab(me.left ? 'refund' : sessionStorage.getItem('tab') || 'charge');
   $('#left-note').hidden = !me.left;
