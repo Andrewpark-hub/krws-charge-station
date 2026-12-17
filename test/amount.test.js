@@ -69,3 +69,20 @@ test('화면 검사: 입력 문장을 판단한다', () => {
   assert.match(checkAmount('abc', rule).message, /숫자/);
   assert.equal(todayText({ used: 12000, limit: 300000 }), '오늘 충전 12,000원 / 하루 한도 300,000원 (남은 한도 288,000원)');
 });
+
+test('개인 하루 한도: 주문을 미리 여러 개 만들어 두고 결제해도 한도를 넘으면 승인 요청 전에 거절한다', async t => {
+  const toss = fakeToss();
+  const { api, status } = await startApp(t, { env: { ...tossKeys, PERSONAL_DAILY_LIMIT: '50000' }, fetchImpl: toss.fetch });
+  // 결제 전에는 한도에 안 걸리므로 주문 두 개가 먼저 만들어진다
+  const first = (await api('/api/orders', { amount: 30000 })).data;
+  const second = (await api('/api/orders', { amount: 30000 })).data;
+  const pay = order => api('/api/confirm', { orderId: order.orderId, paymentKey: 'pay_' + order.orderId, amount: order.amount });
+  assert.equal((await pay(first)).status, 200);
+  const calls = toss.calls.length;
+  const late = await pay(second);
+  assert.equal(late.status, 422);
+  assert.match(late.data.message, /하루 충전 한도/);
+  assert.equal(late.data.order.status, 'rejected');
+  assert.equal(toss.calls.length, calls); // 토스 승인 API 를 더 부르지 않았다
+  assert.equal((await api('/api/today')).data.used, 30000);
+});
