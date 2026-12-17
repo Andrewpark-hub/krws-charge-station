@@ -113,7 +113,7 @@ Sepolia 에 올린 뒤 내 컴퓨터에서 서버를 켜려면 `npm start` 를 �
 Vercel 무료(Hobby) 요금제와 Neon 무료 요금제 기준입니다. 순서대로 합니다.
 
 1. GitHub 에 올린다. `.env` 와 `.env.anvil` 은 `.gitignore` 에 들어 있어서 올라가지 않는다.
-2. Vercel 대시보드에서 New Project 를 누르고 저장소를 고른다. Framework Preset 은 Express 로 둔다. 설정 파일(`vercel.json`)은 필요 없다.
+2. Vercel 대시보드에서 New Project 를 누르고 저장소를 고른다. Framework Preset 은 Express 로 둔다. `vercel.json` 에는 보안 헤더만 들어 있고, 배포 설정은 따로 바꿀 필요가 없다.
 3. DB 를 붙인다. Vercel Marketplace 의 Neon 페이지(https://vercel.com/marketplace/neon)에서 Install 을 누르고, Create New Neon Account, 지역과 요금제(Free) 선택, Create 순서로 진행한 다음 Connect a Project 에서 이 프로젝트를 고른다. 나중에 연결하려면 Storage 에서 DB 를 고르고 Connect to Project 를 누른다. 연결하면 `DATABASE_URL` 이 Vercel 환경 변수에 자동으로 들어간다.
 4. 환경 변수를 넣는다. Project Settings 의 Environment Variables 에서 아래 표의 값을 넣는다. `.env` 내용을 Key 칸에 붙여 넣거나 Import .env 로 파일을 고르면 한 줄에 하나씩 만들어진다.
 5. 다시 배포한다. 환경 변수와 DB 연결은 그 뒤에 만든 배포부터 적용된다.
