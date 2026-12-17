@@ -253,7 +253,6 @@
             <button class="small" data-switch="limit">-</button>
           </li>
         </ul>
-        <label class="check"><input type="checkbox" id="tamper"> 금액 조작: 주문은 고른 금액으로 만들고 결제는 1,000원만 합니다</label>
         <p class="note" role="status" id="demo-note"></p>
         </div>
       </section>
@@ -312,6 +311,20 @@
         <p class="note-line" id="custom-note" role="status"></p>
         <p class="sub" id="today" role="status"></p>
         <p class="receive" id="receive"></p>
+
+        <!-- 방문자용 예외 체험 (demo.js). 체인은 건드리지 않고 다음 충전 하나만 거절된다 -->
+        <details class="guide trial" id="trial">
+          <summary>예외 체험하기</summary>
+          <p>다음 충전 한 번만 고른 이유로 거절됩니다. 결제 승인과 자동 취소는 보통 충전과 똑같이 거치고, 체인에는 아무것도 보내지 않아서 다른 사람 화면과 발행량은 그대로입니다.</p>
+          <fieldset>
+            <legend class="visually-hidden">체험할 예외</legend>
+            <label class="check"><input type="radio" name="trial" value="" autocomplete="off" checked> 체험 안 함</label>
+            <label class="check"><input type="radio" name="trial" value="tamper" autocomplete="off"> 금액 조작: 결제를 1,000원만 해서 결제 승인 전에 거절</label>
+            <label class="check"><input type="radio" name="trial" value="reserve" autocomplete="off"> 준비금 부족: 준비금 확인에서 거절, 결제 자동 취소</label>
+            <label class="check"><input type="radio" name="trial" value="kyc" autocomplete="off"> KYC 미등록: KRWS 발행에서 거절, 결제 자동 취소</label>
+            <label class="check"><input type="radio" name="trial" value="limit" autocomplete="off"> 하루 한도 초과: KRWS 발행에서 거절, 결제 자동 취소</label>
+          </fieldset>
+        </details>
 
         <p class="field-label">결제 수단</p>
         <p class="readonly" id="method-text">확인 중</p>

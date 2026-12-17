@@ -293,6 +293,9 @@ button.link:hover, a.link:hover { background: none; color: var(--color-ink); }
 .guide summary::after { content: ""; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--icon-down) center / contain no-repeat; mask: var(--icon-down) center / contain no-repeat; }
 .guide[open] summary::after { transform: rotate(180deg); }
 .guide ul { margin: 0; padding: 0 0 var(--space-xs) var(--space-md); display: grid; gap: var(--space-2xs); color: var(--color-muted); }
+.trial p { margin: 0 0 var(--space-xs); color: var(--color-muted); }
+.trial fieldset { border: 0; margin: 0; padding: 0 0 var(--space-xs); }
+.tag.trial { color: var(--color-warn); border-style: dashed; }
 .view > .guide:first-child { border-top: 0; border-bottom: 1px solid var(--color-rule); margin-bottom: var(--space-sm); }
 
 /* 충전 내역과 환불 목록 */
