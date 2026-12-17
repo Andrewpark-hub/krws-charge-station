@@ -2,12 +2,16 @@
 // 결제 뒤 돌아온 3단 화면의 가운데 칸(checkout.js)과 결과 화면(result.js)이 같이 쓴다.
 // 서버에 같은 요청을 끝날 때까지 다시 보내고, 응답이 올 때마다 화면을 고친다.
 import { get, follow, sleep, num, short, txLink, say } from './api.js';
-import { refundStuck, tossMessage } from './rules.js';
+import { refundStuck, tossMessage, withdrawInfo, refundStepStates } from './rules.js';
 
 const names = ['결제 승인', '준비금 확인', 'KRWS 발행', '잔액 반영'];
 const working = ['created', 'paid', 'issuing', 'failed']; // 서버가 할 일이 남은 상태
+const refundStates = [...refundStuck, 'refund_stuck', 'refunded'];
 const words = { ok: '완료', fail: '실패', now: '진행 중', '': '대기' };
 const step = name => `<li><i class="mark" aria-hidden="true"></i><b>${name}</b><span class="visually-hidden">대기</span><p></p></li>`;
+const kstTime = value => value
+  ? new Date(value).toLocaleString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Seoul' })
+  : '';
 
 // 단계 칸의 틀을 만든다. 글자는 전부 이 파일에 적힌 것이라 innerHTML 로 넣는다.
 // withChain 이 참이면 체인 상태 네 칸도 같이 만든다(결과 화면). 3단 화면에는 체인 상태 칸이 따로 있다.
@@ -18,7 +22,13 @@ export function stepsPanel(withChain, actions) {
   root.innerHTML = `
     <h2 class="title" aria-live="polite">확인하는 중입니다</h2>
     <p class="gain" hidden></p>
-    <ol class="steps">${[...names, '결제 취소'].map(step).join('')}</ol>
+    <div class="steps-col">
+      <ol class="steps">${[...names, '결제 취소'].map(step).join('')}</ol>
+      <div class="refund-progress" hidden>
+        <h2 class="chain-title refund-title">환불 단계</h2>
+        <ol class="steps refund-steps">${['KRWS 소각 요청', '블록에서 소각 확인', '결제 취소'].map(step).join('')}</ol>
+      </div>
+    </div>
     ${withChain ? `
     <h2 class="chain-title">지금 체인 상태</h2>
     <dl class="stats">
@@ -37,6 +47,14 @@ export function stepsPanel(withChain, actions) {
     <p class="sub summary-empty">발행 트랜잭션을 보내면 여기에 해시와 잔액이 나옵니다.</p>
     <div class="actions">
       <p class="note" role="status"></p>
+      <p class="sub withdraw-guide" hidden>
+        <b>청약철회 안내:</b> <span class="withdraw-deadline"></span>
+        환불 탭 → 이 주문 → [환불하기]. 7일이 지나도 남은 KRWS는 환불할 수 있어요(<a href="/refund.html">환불정책</a>).
+        로그인할 수 없으면 주문번호 <code class="withdraw-order"></code>를 적어 <a href="/support.html">고객센터</a>로 문의해 주세요.
+      </p>
+      <p class="sub stuck-guide" hidden>
+        <span class="stuck-action"></span> 주문번호 <code class="stuck-order"></code>를 적어 <a href="/support.html">고객센터</a>로 문의해 주세요.
+      </p>
       ${actions}
       <button class="small resume-refund" hidden>환불 이어서 하기</button>
       <button class="small repeat" hidden>같은 주문으로 다시 요청</button>
@@ -61,6 +79,7 @@ export function showUnpaid(root, query) {
 export function trackOrder(root, config, body, onUpdate = () => {}) {
   const $ = selector => root.querySelector(selector);
   const items = [...$('.steps').children];
+  const refundItems = [...($('.refund-steps')?.children ?? [])];
   let shown = 0;        // 화면에 결과를 그린 단계 수
   let waitingSince = 0; // 블록 확인을 기다리기 시작한 시각
   // 칸이 화면에서 지워지면(차트로 돌아가기) 서버에 더 묻지 않고 멈춘다
@@ -71,6 +90,29 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
     items[index].className = state;
     items[index].querySelector('.visually-hidden').textContent = words[state];
     items[index].querySelector('p').replaceChildren(...[text].flat());
+  }
+
+  // 환불이 시작됐거나 끝난 주문이면 아래에 환불 세 단계(소각 요청, 소각 확인, 결제 취소)를 그린다.
+  function paintRefund(order, active = false) {
+    const inRefund = refundStates.includes(order?.status);
+    $('.refund-progress').hidden = !inRefund;
+    if (!inRefund || !refundItems.length) return;
+    const amountText = num(order.refund_amount ?? order.amount);
+    const details = [
+      `${amountText} KRWS 소각 요청`,
+      order.burned_at
+        ? `소각 확인 시각: ${kstTime(order.burned_at)}`
+        : order.status === 'redeeming' ? (active ? '블록 확인을 기다리는 중입니다.' : '블록 확인 단계에서 멈췄습니다.') : '',
+      order.status === 'refunded'
+        ? `${amountText}원 결제 취소 완료` + (order.refunded_at ? ` (${kstTime(order.refunded_at)})` : '')
+        : order.status === 'burned' ? (active ? '결제를 취소하는 중입니다.' : '결제 취소 단계에서 멈췄습니다.')
+        : order.status === 'refund_stuck' ? '결제 취소가 거절돼 멈췄습니다.' : '',
+    ];
+    refundStepStates(order, active).forEach((one, index) => {
+      refundItems[index].className = one.state;
+      refundItems[index].querySelector('.visually-hidden').textContent = one.word;
+      refundItems[index].querySelector('p').textContent = details[index];
+    });
   }
 
   // 체인 상태 네 칸(결과 화면에만 있다). 서버가 한 단계를 끝낼 때마다 체인을 새로 읽는다.
@@ -140,6 +182,7 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
     else if (refundStuck.includes(order?.status)) say(note, '환불이 아직 끝나지 않았습니다. 아래 단추로 이어서 끝낼 수 있습니다.');
     // 토스가 결제 취소를 거절해서 멈춘 주문은 다시 보내지 않고 이유와 문의 방법을 보여 준다
     else if (order?.status === 'refund_stuck') say(note, order.reason, true);
+    else if (order?.status === 'refunded') say(note, '소각을 확인한 뒤 결제를 취소했습니다.');
     else if (working.includes(order?.status)) say(note, (data.message || '') + ' 아직 끝나지 않았습니다. 충전 내역에서 이어서 확인할 수 있습니다.', true);
     else if (data.repeated && pressed && order.status === 'issued') say(note, `이미 처리한 주문입니다. 다시 발행하지 않았습니다. 지금 잔액은 ${num((await get('/api/status?fresh=1')).balance)} KRWS입니다.`);
     // 같은 successUrl 로 새로고침해 끝난 주문을 다시 열면 누르지 않아도 이 안내를 보여 준다
@@ -160,11 +203,31 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
       for (const node of root.querySelectorAll('.burn')) node.hidden = !order.redeem_tx;
       if (order.redeem_tx) $('dd.burn').replaceChildren(txLink(order.redeem_tx, config.chainId, false));
     }
+    paintRefund(order, false);
+    // 충전 완료(issued) 주문에는 청약철회 기한과 방법, 정책과 고객센터 링크를 보여 준다
+    const showWithdraw = !busy && order?.status === 'issued';
+    $('.withdraw-guide').hidden = !showWithdraw;
+    if (showWithdraw) {
+      const info = withdrawInfo(order);
+      $('.withdraw-deadline').textContent = !info ? ''
+        : info.open ? `${info.fullWhen}까지(${info.dDay}).`
+        : `청약철회 기간(${info.fullWhen}까지)은 지났지만 환불할 수 있어요.`;
+      $('.withdraw-order').textContent = order.order_id || '';
+    }
+    // 결제 취소에서 멈춘 주문(burned, refund_stuck)에는 다음 행동(이어서 하기 또는 고객센터)을 안내한다
+    const stuckCancel = !busy && ['burned', 'refund_stuck'].includes(order?.status);
+    $('.stuck-guide').hidden = !stuckCancel;
+    if (stuckCancel) {
+      $('.stuck-action').textContent = order.status === 'burned'
+        ? '결제 취소 단계에서 멈췄습니다. 아래 [환불 이어서 하기]를 누르거나,'
+        : '결제 취소가 거절돼 자동으로 끝내지 못했습니다.';
+      $('.stuck-order').textContent = order.order_id || '';
+    }
     // 충전이 끝난 주문만 환불하러 갈 수 있다
     if ($('.to-refund')) $('.to-refund').hidden = busy || order?.status !== 'issued';
-    // 끝난 주문은 같은 요청을 다시 보내 볼 수 있다. 중복 발행이 막히는지 확인하는 버튼이다.
+    // 끝난 충전 주문은 같은 요청을 다시 보내 볼 수 있다. 환불 중이거나 환불된 주문에서는 숨긴다.
     $('.resume-refund').hidden = !refundStuck.includes(order?.status);
-    $('.repeat').hidden = $('.repeat-hint').hidden = busy || refused || !order || working.includes(order.status) || refundStuck.includes(order.status);
+    $('.repeat').hidden = $('.repeat-hint').hidden = busy || refused || !order || working.includes(order.status) || refundStates.includes(order.status);
     onUpdate(order, busy);
   }
 
@@ -185,7 +248,8 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
   const doing = { redeeming: '소각을 블록에서 확인하는 중입니다', burned: '결제를 취소하는 중입니다' };
   $('.resume-refund').onclick = async () => {
     $('.resume-refund').disabled = true;
-    const last = await follow('/api/refund', { orderId: body.orderId }, refundStuck, ({ data }) => {
+    const last = await follow('/api/refund', { orderId: body.orderId }, refundStuck, ({ data }, active) => {
+      if (data.order) paintRefund(data.order, active);
       say($('.note'), (doing[data.order?.status] || '환불을 이어서 진행하는 중입니다') + '. 끝날 때까지 이 화면을 열어 두세요.');
     }, stopped);
     if (stopped()) return;
@@ -193,8 +257,9 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
     // 저장된 주문을 다시 읽어서 제목과 소각 트랜잭션을 고친다
     await run(false);
     if (last.data.order?.status === 'refunded') say($('.note'), '소각을 확인한 뒤 결제를 취소했습니다.');
-    else say($('.note'), last.data.message || '아직 끝나지 않았습니다. 다시 눌러 주세요.', true);
+    else if (last.data.order?.status !== 'refund_stuck') say($('.note'), last.data.message || '아직 끝나지 않았습니다. 다시 눌러 주세요.', true);
   };
+  root.refresh = () => run(false);
   paint(0, 'now', '진행 중입니다');
   return run(false);
 }

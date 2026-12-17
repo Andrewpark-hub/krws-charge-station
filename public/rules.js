@@ -44,15 +44,41 @@ export function tossMessage(code, message) {
   };
 }
 
-// 환불 탭에 보이는 청약철회 기간 안내. 서버가 주문에 붙인 마감 시각(refund_until)과 기간 안인지(withdraw_open)로 만든다.
+// 청약철회 기간 안내. 서버가 주문에 붙인 마감 시각(refund_until)이 있으면 그대로 쓰고, 없으면 paid_at(없으면 created_at) + 7일로 계산한다.
 // 남은 날(D-n)은 한국 날짜로 센다. 마감 날이면 D-day 다. 기간이 지나도 환불은 되므로 문구만 바꾼다.
 const DAY = 24 * 60 * 60 * 1000;
-export function withdrawText(order, now = Date.now()) {
-  if (!order.refund_until) return '';
-  if (!order.withdraw_open) return '청약철회 기간은 지났지만 남은 KRWS는 환불할 수 있어요.';
-  const until = Date.parse(order.refund_until);
+export function withdrawInfo(order, now = Date.now()) {
+  if (!order) return null;
+  const base = order.paid_at ?? order.created_at;
+  const until = order.refund_until ? Date.parse(order.refund_until) : base ? Date.parse(base) + 7 * DAY : NaN;
+  const nowMs = typeof now === 'number' ? now : Date.parse(now);
+  if (!Number.isFinite(until) || !Number.isFinite(nowMs)) return null;
+  const open = order.withdraw_open !== false && nowMs < until;
   const koreaDay = time => Date.parse(new Date(time + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)); // 한국 날짜의 0시
-  const left = Math.round((koreaDay(until) - koreaDay(now)) / DAY);
+  const left = open ? Math.max(0, Math.round((koreaDay(until) - koreaDay(nowMs)) / DAY)) : null;
+  const dDay = !open ? null : left > 0 ? 'D-' + left : 'D-day';
   const when = new Date(until).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
-  return `청약철회 ${left > 0 ? 'D-' + left : 'D-day'}, ${when}까지(한국 시간)`;
+  const fullWhen = new Date(until).toLocaleString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
+  return { until, open, left, dDay, when, fullWhen };
+}
+
+export function withdrawText(order, now = Date.now()) {
+  const info = withdrawInfo(order, now);
+  if (!info) return '';
+  if (!info.open) return '청약철회 기간은 지났지만 남은 KRWS는 환불할 수 있어요.';
+  return `청약철회 ${info.dDay}, ${info.when}까지(한국 시간)`;
+}
+
+// 환불 세 단계의 모양을 정한다. 결제 취소에서 멈춘 주문(burned, refund_stuck)은 빈 원 대신 멈춤(fail)으로 보여 준다.
+export function refundStepStates(order, active = false) {
+  const names = ['KRWS 소각 요청', '블록에서 소각 확인', '결제 취소'];
+  const status = order?.status;
+  const reached = status === 'refund_stuck' ? 2 : ['issued', 'redeeming', 'burned', 'refunded'].indexOf(status);
+  return names.map((name, index) => {
+    let state = '';
+    if (index < reached) state = 'ok';
+    else if (index === reached) state = active && status !== 'refund_stuck' ? 'now' : status !== 'issued' ? 'fail' : '';
+    const word = { ok: '완료', now: '진행 중', fail: '멈춤', '': '대기' }[state];
+    return { name, state, word };
+  });
 }

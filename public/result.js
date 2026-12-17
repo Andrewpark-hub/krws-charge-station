@@ -36,6 +36,9 @@ function drawReceipt(order, config) {
   for (const [id, value] of [['paid', order.paid_at], ['issued', order.issued_at], ['burned', order.burned_at]]) {
     $('#r-' + id).textContent = value ? time(value) : '-';
   }
+  const hasRefundedAt = Boolean(order.refunded_at);
+  $('#r-refunded-label').hidden = $('#r-refunded').hidden = !hasRefundedAt;
+  $('#r-refunded').textContent = hasRefundedAt ? time(order.refunded_at) : '';
   // 환불 사유는 고른 주문에만 보인다
   $('#r-reason-label').hidden = $('#r-reason').hidden = !order.refund_reason;
   $('#r-reason').textContent = order.refund_reason || '';
