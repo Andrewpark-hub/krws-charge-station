@@ -43,3 +43,16 @@ export function tossMessage(code, message) {
     known: code in tossTexts,
   };
 }
+
+// 환불 탭에 보이는 청약철회 기간 안내. 서버가 주문에 붙인 마감 시각(refund_until)과 기간 안인지(withdraw_open)로 만든다.
+// 남은 날(D-n)은 한국 날짜로 센다. 마감 날이면 D-day 다. 기간이 지나도 환불은 되므로 문구만 바꾼다.
+const DAY = 24 * 60 * 60 * 1000;
+export function withdrawText(order, now = Date.now()) {
+  if (!order.refund_until) return '';
+  if (!order.withdraw_open) return '청약철회 기간은 지났지만 남은 KRWS는 환불할 수 있어요.';
+  const until = Date.parse(order.refund_until);
+  const koreaDay = time => Date.parse(new Date(time + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)); // 한국 날짜의 0시
+  const left = Math.round((koreaDay(until) - koreaDay(now)) / DAY);
+  const when = new Date(until).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
+  return `청약철회 ${left > 0 ? 'D-' + left : 'D-day'}, ${when}까지(한국 시간)`;
+}

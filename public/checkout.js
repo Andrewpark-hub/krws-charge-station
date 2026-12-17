@@ -9,7 +9,7 @@ import { setupGate } from './gate.js';
 import { trialOf, trialNote, setupTrial } from './demo.js';
 import { setupAmount, clearCustom } from './amount.js';
 import { setupHistory } from './history.js';
-import { refundStuck, stuckOrders, chargeBlock, tossMessage } from './rules.js';
+import { refundStuck, stuckOrders, chargeBlock, tossMessage, withdrawText } from './rules.js';
 import { appendWatchButton } from './wallet.js';
 import { toggleLimitConfirm, clearLimitConfirm, hasLimitConfirm } from './limit-confirm.js';
 
@@ -362,6 +362,8 @@ function orderItem(order, withRefund) {
   if (order.trial) item.querySelector('.tag').after(' ', el('span', { className: 'tag trial', textContent: '체험' }));
   if (order.reason) item.append(el('p', { className: 'sub', textContent: order.reason }));
   if (withRefund) {
+    // 아직 환불하지 않은 충전에는 청약철회 기간(D-n, 마감 시각)을 보여 준다
+    if (order.status === 'issued') item.append(el('p', { className: 'sub', textContent: withdrawText(order) }));
     // 환불 중이면 세 단계가 어디까지 왔는지 보여 준다.
     if (running[id] || ['redeeming', 'burned'].includes(order.status)) item.append(refundSteps(order, running[id]));
     if (messages[id]) item.append(el('p', { className: 'note' + (messages[id].error ? ' error' : ''), textContent: messages[id].text }));

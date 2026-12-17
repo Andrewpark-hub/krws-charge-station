@@ -218,3 +218,15 @@ test('화면: refund_stuck 주문은 이어하기 배너에 넣지 않고, 환�
   const steps = await readFile(new URL('../public/steps.js', import.meta.url), 'utf8');
   assert.match(steps, /order\?\.status === 'refund_stuck'\) say\(note, order\.reason, true\)/);
 });
+
+test('화면: 청약철회 D-n 과 마감 시각을 한국 날짜로 세고, 기간이 지나면 문구만 바꾼다', async () => {
+  const { withdrawText } = await import('../public/rules.js');
+  const until = '2026-12-24T05:00:00.000Z'; // 한국 시간 12월 24일 14시
+  assert.equal(withdrawText({ refund_until: until, withdraw_open: true }, Date.parse('2026-12-17T05:00:00Z')), '청약철회 D-7, 12월 24일 14:00까지(한국 시간)');
+  assert.equal(withdrawText({ refund_until: until, withdraw_open: true }, Date.parse('2026-12-23T14:00:00Z')), '청약철회 D-1, 12월 24일 14:00까지(한국 시간)'); // 한국 23일 밤 11시
+  assert.equal(withdrawText({ refund_until: until, withdraw_open: true }, Date.parse('2026-12-23T16:00:00Z')), '청약철회 D-day, 12월 24일 14:00까지(한국 시간)'); // 한국 24일 새벽 1시
+  assert.equal(withdrawText({ refund_until: until, withdraw_open: false }), '청약철회 기간은 지났지만 남은 KRWS는 환불할 수 있어요.');
+  const { readFile } = await import('node:fs/promises');
+  const checkout = await readFile(new URL('../public/checkout.js', import.meta.url), 'utf8');
+  assert.match(checkout, /order\.status === 'issued'\) item\.append\(el\('p', \{ className: 'sub', textContent: withdrawText\(order\) \}\)\)/);
+});
