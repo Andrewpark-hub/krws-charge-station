@@ -7,10 +7,10 @@ import { setupFeed, load as loadFeed } from './feed.js';
 import { stepsPanel, showUnpaid, trackOrder } from './steps.js';
 import { setupGate, askConsent } from './gate.js';
 import { trialOf, trialNote, setupTrial } from './demo.js';
-import { setupAmount, clearCustom } from './amount.js';
+import { setupAmount, clearCustom, badCustom } from './amount.js';
 import { setupHistory } from './history.js';
 import { setupSpend } from './spend.js';
-import { refundStuck, stuckOrders, chargeBlock, tossMessage, withdrawText, refundStepStates, leftOf, refundText, spentText } from './rules.js';
+import { refundStuck, stuckOrders, chargeBlock, blockHelp, tossMessage, withdrawText, refundStepStates, leftOf, refundText, spentText } from './rules.js';
 import { appendWatchButton } from './wallet.js';
 import { toggleLimitConfirm, clearLimitConfirm, hasLimitConfirm } from './limit-confirm.js';
 
@@ -104,7 +104,7 @@ async function init() {
     button.onclick = () => pick(value, button);
     $('#amounts').append(button);
   }
-  refreshToday = setupAmount(config, value => pick(value));
+  refreshToday = setupAmount(config, value => pick(value), drawPay);
   refreshToday();
   $('#amounts').firstChild.click();
   $('#loading').hidden = true;
@@ -262,16 +262,19 @@ function drawPay() {
   $('#amount-box').classList.toggle('tampered', tamper);
   const block = chargeBlock(status, amount, config.dailyLimit);
   const demoOpen = !$('#demo').hidden && !$('#demo-body').hidden;
-  // 환불 조건에 동의(체크)하기 전에는 모의 결제도 토스 결제도 누를 수 없다
-  $('#pay').disabled = !payReady || paying || !$('#agree').checked || (Boolean(block) && !demoOpen);
+  // 환불 조건에 동의(체크)하기 전에는 모의 결제도 토스 결제도 누를 수 없다. 직접 입력한 금액이 잘못됐을 때도 막는다.
+  $('#pay').disabled = !payReady || paying || !$('#agree').checked || badCustom() || (Boolean(block) && !demoOpen);
   // 스위치가 하나라도 켜져 있으면 접힌 시연 칸 제목 옆에 알려 준다
   if (status) $('#demo-state').textContent = block ? '켜진 예외가 있습니다' : '';
-  // 체인 상태 때문에 버튼이 꺼졌으면 그 이유를 먼저 보여 준다. 그다음은 방문자가 고른 예외 체험 안내다.
+  // 금액 아래(#receive)에는 방문자가 고른 예외 체험 안내나, 시연 칸을 열어 둔 채 막힌 상태의 안내를 보여 준다.
+  // 체인 상태 때문에 꺼졌으면 이유와 다시 켜지는 방법은 결제 버튼 바로 위 칸(#pay-block)에 따로 보여 준다.
   let warning = '';
-  if (block && !demoOpen) warning = `${block.reason} 지금은 충전할 수 없습니다.`;
-  else if (trialOf()) warning = trialNote(amount);
-  else if (block) warning = `${block.reason} 시연용 예외 칸이 열려 있어서 누를 수는 있고, 누르면 ${block.step} 단계에서 거절됩니다.`;
+  if (trialOf()) warning = trialNote(amount);
+  else if (block && demoOpen) warning = `${block.reason} 시연용 예외 칸이 열려 있어서 누를 수는 있고, 누르면 ${block.step} 단계에서 거절됩니다.`;
   say($('#receive'), warning || `${num(amount)}원 결제하면 ${num(amount)} KRWS를 받습니다`, Boolean(warning));
+  const help = block && !demoOpen ? blockHelp(block, { switches: !$('#demo').hidden, local, reporting: status.reporting }) : '';
+  if ($('#pay-block').textContent !== help) $('#pay-block').textContent = help; // 10초마다 같은 문장을 다시 읽지 않게 바뀔 때만 쓴다
+  $('#pay-block').hidden = !help;
 }
 
 // 잔액과 체인 상태. fresh 가 참이면 서버가 체인을 새로 읽고, 거짓이면 서버가 5초 동안 기억해 둔 값을 받는다.

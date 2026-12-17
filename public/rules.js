@@ -13,11 +13,30 @@ export function stuckOrders(orders, skip = []) {
 // 결제 버튼을 끄는 데 쓴다. step 은 거절되는 단계 이름이다.
 export function chargeBlock(status, amount, dailyLimit) {
   if (!status) return null;
-  if (!status.reserveFresh) return { reason: '감사인의 준비금 보고가 하루 넘게 지났습니다.', step: '준비금 확인' };
-  if (status.totalSupply + amount > status.reserve) return { reason: '준비금이 부족하게 보고돼 있습니다.', step: '준비금 확인' };
-  if (!status.kyc) return { reason: 'KYC가 해제돼 있습니다.', step: 'KRWS 발행' };
-  if (status.issuedToday + amount > dailyLimit) return { reason: '오늘 발행 한도가 찼습니다.', step: 'KRWS 발행' };
+  if (!status.reserveFresh) return { kind: 'old', reason: '감사인의 준비금 보고가 하루 넘게 지났습니다.', step: '준비금 확인' };
+  if (status.totalSupply + amount > status.reserve) return { kind: 'low', reason: '준비금이 부족하게 보고돼 있습니다.', step: '준비금 확인' };
+  if (!status.kyc) return { kind: 'kyc', reason: 'KYC가 해제돼 있습니다.', step: 'KRWS 발행' };
+  if (status.issuedToday + amount > dailyLimit) return { kind: 'limit', reason: '오늘 발행 한도가 찼습니다.', step: 'KRWS 발행' };
   return null;
+}
+
+// 결제 버튼이 chargeBlock 때문에 꺼졌을 때 버튼 바로 위에 보여 줄 문장. 왜 꺼졌는지와 어떻게 하면 다시 켜지는지를 같이 적는다.
+// switches 는 이 화면에 시연용 스위치가 보이는지, local 은 anvil 인지, reporting 은 서버가 준비금 보고를 다시 올리는 중인지다.
+const blockWhy = {
+  old: '감사인 준비금 보고가 하루 넘게 지나서 지금은 충전이 멈춰 있어요.',
+  low: '준비금이 발행량보다 적게 보고돼 있어서 지금은 충전이 멈춰 있어요.',
+  kyc: '지갑의 KYC가 해제돼 있어서 지금은 충전이 멈춰 있어요.',
+  limit: '이 금액이면 오늘 발행 한도를 넘어서 지금은 충전이 멈춰 있어요.',
+};
+const switchName = { old: '정상으로 보고', low: '정상으로 보고', kyc: 'KYC 다시 등록', limit: '다음 날로 넘기기' };
+export function blockHelp(block, { switches = false, local = false, reporting = false } = {}) {
+  if (!block) return '';
+  let next;
+  if (block.kind === 'old' && reporting) next = '서버가 준비금 보고를 새로 올리는 중이에요. 블록에 들어가면 버튼이 저절로 다시 켜져요.';
+  else if (block.kind === 'limit' && !local) next = '한국 시간 오전 9시에 날짜가 바뀌면 다시 열려요.';
+  else if (switches) next = `시연용 스위치에서 [${switchName[block.kind]}] 버튼을 누르면 다시 열려요.`;
+  else next = '운영자가 체인 상태를 되돌리면 다시 열려요.';
+  return `${blockWhy[block.kind]} ${next} 환불과 내역은 그대로 쓸 수 있어요.`;
 }
 
 // 토스 결제창이 돌려주는 오류 코드를 한글 안내로 바꾼다. cancel 이 참이면 사용자가 직접 닫은 것이라 오류로 보이지 않는다.

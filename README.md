@@ -104,7 +104,7 @@ Google Cloud 의 faucet(https://cloud.google.com/application/web3/faucet/ethereu
 
 RPC 주소는 PublicNode 의 공개 주소 `https://ethereum-sepolia-rpc.publicnode.com` 을 기본값으로 넣었습니다. 가입 없이 쓸 수 있고 요청이 많으면 429 로 거절될 수 있다고 안내돼 있습니다(https://ethereum.publicnode.com/?sepolia, 2026-12-16 확인). Alchemy 같은 곳의 주소를 쓰려면 `.env` 의 `RPC_URL` 만 바꾸면 됩니다.
 
-감사인의 준비금 보고는 컨트랙트 규칙상 하루만 유효합니다. 하루가 지나면 충전이 `RESERVE_REPORT_OLD` 로 거절됩니다. 시연 전에 `npm run setup` 을 한 번 더 실행하거나 화면의 시연용 스위치에서 준비금을 정상으로 보고하면 됩니다.
+감사인의 준비금 보고는 컨트랙트 규칙상 하루만 유효합니다. 하루가 지나면 충전이 `RESERVE_REPORT_OLD` 로 거절됩니다. 2026-12-17 배포 주소에서 아무도 다시 보고하지 않아 충전 버튼이 꺼진 일이 있어서, 이제 서버가 `/api/status` 를 읽을 때 마지막 보고가 20시간 넘게 지났고 준비금이 정상값(1,000억 원)이면 감사인 지갑(`AUDITOR_PRIVATE_KEY`)으로 같은 값을 다시 보고합니다. 화면은 10초마다 이 주소를 읽으므로 누가 접속해 있으면 만료 전에 새로 올라갑니다. 여러 요청이 한꺼번에 와도 DB 의 `krws_lock` 표에 `report` 줄을 잡은 요청 하나만 보내고, 그 줄은 10분 동안 남습니다. 시연용 스위치로 "부족하게 보고" 한 상태는 정상값이 아니라서 되돌리지 않습니다. 보고가 블록에 들어가기 전에는 결제 버튼 위에 "준비금 보고를 새로 올리는 중" 이라고 나옵니다. 감사인 지갑에 Sepolia ETH 가 떨어지면 보고가 실패하고 서버 로그에 `준비금 보고를 다시 보내지 못했습니다` 가 남습니다. 그때는 ETH 를 채우거나 `npm run setup` 을 한 번 더 실행하거나 시연용 스위치에서 준비금을 정상으로 보고하면 됩니다.
 
 Sepolia 에 올린 뒤 내 컴퓨터에서 서버를 켜려면 `npm start` 를 실행합니다.
 

@@ -179,6 +179,11 @@ export async function checkTx(chain, hash) {
 // anvil 에서 재 보니 스위치가 보내는 보고는 많아도 50,070 가스를 썼다 (2026-12-16).
 const REPORT_GAS = 70_000;
 
+// 감사인이 준비금을 다시 보고한다. 보고가 하루 지나 충전이 멈추지 않게 서버가 미리 부른다(lib/app.js).
+export async function reportAgain(chain, amount) {
+  return (await chain.krws.connect(chain.auditor).reportReserve(amount, { gasLimit: REPORT_GAS })).hash;
+}
+
 // 시연용 스위치. 체인 상태를 실제로 바꿔서 다음 충전이 거절되게 만든다.
 // 누를 때마다 지금 상태의 반대로 바꾸는 트랜잭션 하나를 보내고 해시를 돌려준다.
 export async function demoSwitch(chain, name) {

@@ -214,6 +214,15 @@ export function openOrders(db) {
       return null;
     },
     unlock: token => db.query('DELETE FROM krws_lock WHERE token = $1', [token]),
+    // 준비금을 다시 보고할 차례를 잡는다. 같은 표에 'report' 줄을 10분 동안 둬서 그 사이에 온 다른 요청은 보내지 않는다.
+    // 줄을 새로 잡았으면 true. 보낸 뒤에는 noteReport 로 해시를, 실패하면 'failed' 를 적는다.
+    claimReport: async () => Boolean(await one(
+      `INSERT INTO krws_lock (name, token, until) VALUES ('report', 'sending', now() + interval '10 minutes')
+       ON CONFLICT (name) DO UPDATE SET token = 'sending', until = EXCLUDED.until WHERE krws_lock.until < now()
+       RETURNING token`)),
+    noteReport: token => db.query("UPDATE krws_lock SET token = $1 WHERE name = 'report'", [token]),
+    // 다시 보고를 보내고 블록을 기다리는 중인지 (실패한 것은 빼고)
+    reportPending: async () => Boolean(await one("SELECT 1 FROM krws_lock WHERE name = 'report' AND until > now() AND token <> 'failed'")),
     // 화면의 "최근 충전과 환불" 목록, 발행량 차트, 예상 도착 시간에 쓰는 값.
     // 모든 사람의 주문을 보지만 누구의 주문인지와 주문번호는 꺼내지 않는다.
     // 기록이 쌓여도 응답이 커지지 않게 changes 는 가장 최근 limit 건만 준다. 대신 전체 합계(issued, burned)를 따로 센다.
