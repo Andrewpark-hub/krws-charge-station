@@ -98,7 +98,7 @@ test('내 정보와 탈퇴: 저장된 정보를 보여 주고, 탈퇴하면 회�
   assert.ok(Date.parse(mine.createdAt) && Date.parse(mine.agreedAt));
   // 모의 로그인(또는 카카오)으로 들어온 사람은 회원 줄이 없다
   const none = { count: 0, amount: 0 };
-  assert.deepEqual((await api('/api/account')).data, { via: 'mock', nickname: '모의 사용자', place: '이 컴퓨터', unsettled: none, left: null });
+  assert.deepEqual((await api('/api/account')).data, { via: 'mock', nickname: '모의 사용자', place: '이 컴퓨터', unsettled: none, left: null, consent: null });
   assert.equal((await client()('/api/account')).status, 401);
 
   // 비밀번호 바꾸기는 지금 비밀번호가 맞아야 한다

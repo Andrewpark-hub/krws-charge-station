@@ -5,7 +5,7 @@ import { setupPrices } from './ticker.js';
 import { setupChart, tick, setTotalSupply } from './chart.js';
 import { setupFeed, load as loadFeed } from './feed.js';
 import { stepsPanel, showUnpaid, trackOrder } from './steps.js';
-import { setupGate } from './gate.js';
+import { setupGate, askConsent } from './gate.js';
 import { trialOf, trialNote, setupTrial } from './demo.js';
 import { setupAmount, clearCustom } from './amount.js';
 import { setupHistory } from './history.js';
@@ -41,6 +41,8 @@ async function init() {
   // 로그인 안 했으면 로그인 입구만 보여 준다.
   const me = await get('/api/me');
   if (!me.user) return setupGate(me);
+  // 카카오로 처음 들어왔거나 약관이 바뀐 사람은 동의 칸부터 본다. 동의하지 않고 넘어가도 환불과 내역은 쓸 수 있다.
+  if (me.needs_consent) me.needs_consent = !await askConsent();
   $('#who').textContent = me.user.nickname;
   $('#menu').hidden = $('#account').hidden = $('#strip').hidden = $('#skip').hidden = false;
   $('#logout').onclick = async () => {
@@ -70,6 +72,7 @@ async function init() {
   // 충전하고 결과 화면에서 돌아와도 보던 탭이 그대로 열리게 한다. 탈퇴를 신청한 사람은 환불 탭부터 연다.
   setTab(me.left ? 'refund' : sessionStorage.getItem('tab') || 'charge');
   $('#left-note').hidden = !me.left;
+  $('#no-consent-note').hidden = !me.needs_consent;
 
   // 충전 금액 버튼
   let widgets;
@@ -198,7 +201,7 @@ async function init() {
     }
   }
   // 탈퇴를 신청한 사람은 새로 충전할 수 없다. 버튼을 꺼 둔 채로 둔다. 서버도 주문을 받지 않는다.
-  if (me.left) return;
+  if (me.left || me.needs_consent) return; // 약관에 동의하지 않은 사람도 충전 버튼을 꺼 둔다
   payReady = true;
   drawPay();
 }
