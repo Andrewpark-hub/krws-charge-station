@@ -9,7 +9,7 @@ test('로그인하지 않았거나 쿠키를 고치면 충전소를 쓸 수 없�
   const visitor = client();
   assert.deepEqual((await visitor('/api/me')).data, { user: null, kakao: false, left: false });
   for (const path of ['/api/config', '/api/status', '/api/orders']) assert.equal((await visitor(path)).status, 401);
-  assert.equal((await visitor('/api/orders', { amount: 10000 })).status, 401);
+  assert.equal((await visitor('/api/orders', { amount: 10000, agree: true })).status, 401);
 
   assert.equal((await api('/api/me')).data.user.nickname, '모의 사용자');
   // 쿠키 내용의 닉네임을 바꾸면 서명이 맞지 않아서 로그인이 풀린다.
@@ -56,7 +56,7 @@ test('카카오 로그인: 인가 코드, 토큰, 사용자 정보 순서로 받
   assert.deepEqual(calls, ['https://kauth.kakao.com/oauth/token', 'https://kapi.kakao.com/v2/user/me']);
   assert.equal((await api('/api/me')).data.user.nickname, '정언');
   // 주문에 카카오 회원번호가 같이 저장된다.
-  const { data: order } = await api('/api/orders', { amount: 10000 });
+  const { data: order } = await api('/api/orders', { amount: 10000, agree: true });
   const done = await api('/api/confirm', { orderId: order.orderId, paymentKey: 'mock_' + order.orderId, amount: 10000 });
   assert.equal(done.data.order.kakao_id, '4242');
 

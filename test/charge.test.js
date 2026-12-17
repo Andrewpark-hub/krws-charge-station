@@ -52,7 +52,7 @@ test('금액 조작: 토스가 승인한 금액이 주문 금액과 다르면 �
 
 test('중복 발행 금지: 같은 주문을 동시에 여러 번 요청해도 발행은 한 번만 된다', async t => {
   const { api, status, db } = await startApp(t);
-  const { data: order } = await api('/api/orders', { amount: 10000 });
+  const { data: order } = await api('/api/orders', { amount: 10000, agree: true });
   const body = { orderId: order.orderId, paymentKey: 'mock_' + order.orderId, amount: 10000 };
   // 같은 요청 다섯 개를 한꺼번에 보내는 것을 주문이 끝날 때까지 되풀이한다.
   for (let round = 0; round < 20; round++) {
@@ -120,6 +120,6 @@ test('발행 실패 뒤 결제 취소까지 실패하면 failed 로 남고, 다�
 
 test('충전 금액은 1,000원 단위로 1,000~100,000원만 받는다', async t => {
   const { api } = await startApp(t);
-  for (const amount of [1, 1500, 200000, '10000', undefined]) assert.equal((await api('/api/orders', { amount })).status, 400);
-  assert.equal((await api('/api/orders', { amount: 50000 })).status, 201);
+  for (const amount of [1, 1500, 200000, '10000', undefined]) assert.equal((await api('/api/orders', { amount, agree: true })).status, 400);
+  assert.equal((await api('/api/orders', { amount: 50000, agree: true })).status, 201);
 });

@@ -103,14 +103,16 @@ async function init() {
     setupFeed(local);
   } catch {}
 
+  $('#agree').onchange = drawPay;
   $('#pay').onclick = async () => {
+    if (!$('#agree').checked) return;
     paying = true;
     drawPay();
     say($('#note'), '주문을 만드는 중입니다.');
     try {
       // 금액은 서버가 주문에 저장한다. 결제가 끝난 뒤 서버가 이 금액과 결제 금액을 비교한다.
       // 예외 체험을 골랐으면 주문에 같이 적는다. 서버가 그 주문만 거절한다.
-      const { status: http, data: order } = await post('/api/orders', { amount, trial: trialOf() });
+      const { status: http, data: order } = await post('/api/orders', { amount, trial: trialOf(), agree: true });
       if (http !== 201) throw new Error(order.message);
       // 금액 조작 체험. 주문은 고른 금액 그대로 두고 결제만 1,000원으로 바꾼다.
       const payAmount = trialOf() === 'tamper' ? 1000 : order.amount;
@@ -243,7 +245,8 @@ function drawPay() {
   $('#amount-box').classList.toggle('tampered', tamper);
   const block = chargeBlock(status, amount, config.dailyLimit);
   const demoOpen = !$('#demo').hidden && !$('#demo-body').hidden;
-  $('#pay').disabled = !payReady || paying || (Boolean(block) && !demoOpen);
+  // 환불 조건에 동의(체크)하기 전에는 모의 결제도 토스 결제도 누를 수 없다
+  $('#pay').disabled = !payReady || paying || !$('#agree').checked || (Boolean(block) && !demoOpen);
   // 스위치가 하나라도 켜져 있으면 접힌 시연 칸 제목 옆에 알려 준다
   if (status) $('#demo-state').textContent = block ? '켜진 예외가 있습니다' : '';
   // 체인 상태 때문에 버튼이 꺼졌으면 그 이유를 먼저 보여 준다. 그다음은 방문자가 고른 예외 체험 안내다.

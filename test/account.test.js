@@ -156,7 +156,7 @@ test('미정산 탈퇴: 기록을 남기고 탈퇴를 신청하면, 다시 로�
   const mine = (await back('/api/account')).data;
   assert.deepEqual(mine.unsettled, { count: 1, amount: 10000 });
   assert.ok(Date.parse(mine.left.leftAt) && Date.parse(mine.left.keepUntil));
-  const blocked = await back('/api/orders', { amount: 10000 });
+  const blocked = await back('/api/orders', { amount: 10000, agree: true });
   assert.equal(blocked.status, 403);
   assert.equal(blocked.data.message, '탈퇴를 신청한 계정이라 새로 충전할 수 없습니다. 남은 충전은 환불할 수 있습니다.');
   // 환불은 할 수 있다
@@ -176,7 +176,7 @@ test('미정산 탈퇴: 기록을 남기고 탈퇴를 신청하면, 다시 로�
   const again = client();
   again.loginAs({ id: '4242', nickname: '카카오 사용자' });
   assert.equal((await again('/api/me')).data.left, true);
-  assert.equal((await again('/api/orders', { amount: 10000 })).status, 403);
+  assert.equal((await again('/api/orders', { amount: 10000, agree: true })).status, 403);
   assert.equal((await refund(again, second.orderId)).order.status, 'refunded');
   assert.equal((await again('/api/account/leave', {})).status, 200);
   assert.equal((await db.query("SELECT count(*)::int AS n FROM krws_orders WHERE kakao_id = '4242'")).rows[0].n, 0);
