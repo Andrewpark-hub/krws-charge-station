@@ -2,6 +2,8 @@
 // 주소와 요청 형식은 공식 문서를 읽고 확인했다 (2026-12-16).
 //   승인, 취소, 조회  https://docs.tosspayments.com/reference
 //   인증, 멱등키      https://docs.tosspayments.com/reference/using-api/authorization
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
 const api = 'https://api.tosspayments.com/v1/payments/';
 
 // 시크릿 키 뒤에 콜론을 붙여 base64 로 바꾼 값이 인증 헤더다.
@@ -123,4 +125,27 @@ export async function cancelToss(order, reason, secret, fetchImpl) {
   if (current.status === 200 && canceled(current.data, amount)) return { ok: true };
   const code = result.data?.code;
   return { ok: false, code, stuck: stuckCodes.includes(code) };
+}
+
+// 웹훅 서명 확인. 공식 문서(2026-12-17 확인)
+//   https://docs.tosspayments.com/guides/v2/webhook
+//   https://docs.tosspayments.com/reference/using-api/webhook-events#웹훅-헤더
+// 서명 대상은 "{받은 본문 원문}:{tosspayments-webhook-transmission-time}" 이고, 개발자센터의 보안 키로 HMAC SHA-256 을 한다.
+// 서명 헤더는 "v1:base64,v1:base64" 모양이라 서명이 둘 이상일 수 있고, 하나라도 맞으면 토스가 보낸 것이다.
+// 전송 시각이 지금과 5분 넘게 차이 나면 예전 웹훅을 다시 보낸 것일 수 있어서 받지 않는다.
+const WEBHOOK_MAX_AGE = 5 * 60 * 1000;
+export function verifyWebhook(rawBody, headers, secret, now = Date.now()) {
+  const signature = headers['tosspayments-webhook-signature'];
+  const sentAt = headers['tosspayments-webhook-transmission-time'];
+  if (typeof signature !== 'string' || typeof sentAt !== 'string') return false;
+  const time = Date.parse(sentAt);
+  if (Number.isNaN(time) || Math.abs(now - time) > WEBHOOK_MAX_AGE) return false;
+  const expected = createHmac('sha256', secret).update(rawBody).update(':' + sentAt).digest();
+  return signature.split(',').some(part => {
+    const [version, value] = part.trim().split(':');
+    if (version !== 'v1' || !value) return false;
+    const given = Buffer.from(value, 'base64');
+    // timingSafeEqual 은 길이가 다르면 오류를 내므로 길이를 먼저 본다
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  });
 }
