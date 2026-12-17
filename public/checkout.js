@@ -6,6 +6,7 @@ import { setupChart, tick, setTotalSupply } from './chart.js';
 import { setupFeed, load as loadFeed } from './feed.js';
 import { stepsPanel, showUnpaid, trackOrder } from './steps.js';
 import { setupGate } from './gate.js';
+import { trialOf, trialNote, setupTrial } from './demo.js';
 import { setupAmount, clearCustom } from './amount.js';
 import { setupHistory } from './history.js';
 import { refundStuck, stuckOrders, chargeBlock, tossMessage } from './rules.js';
@@ -108,10 +109,11 @@ async function init() {
     say($('#note'), '주문을 만드는 중입니다.');
     try {
       // 금액은 서버가 주문에 저장한다. 결제가 끝난 뒤 서버가 이 금액과 결제 금액을 비교한다.
-      const { status: http, data: order } = await post('/api/orders', { amount });
+      // 예외 체험을 골랐으면 주문에 같이 적는다. 서버가 그 주문만 거절한다.
+      const { status: http, data: order } = await post('/api/orders', { amount, trial: trialOf() });
       if (http !== 201) throw new Error(order.message);
-      // 시연용 금액 조작. 주문은 고른 금액 그대로 두고 결제만 1,000원으로 바꾼다.
-      const payAmount = $('#tamper').checked ? 1000 : order.amount;
+      // 금액 조작 체험. 주문은 고른 금액 그대로 두고 결제만 1,000원으로 바꾼다.
+      const payAmount = trialOf() === 'tamper' ? 1000 : order.amount;
       // 결제를 마치면 이 화면으로 돌아온다. 토스는 이 주소 뒤에 paymentKey, orderId, amount 를 붙여 준다.
       const result = new URL('/index.html', location.origin);
       if (mock) {
@@ -144,7 +146,7 @@ async function init() {
   // 위 메뉴의 "예외" 를 누르면 시연용 예외 칸으로 내려가고, 접혀 있으면 펼친다
   $('#menu-demo').onclick = () => { if ($('#demo-body').hidden) $('#demo-toggle').click(); };
   for (const button of document.querySelectorAll('[data-switch]')) button.onclick = () => flip(button.dataset.switch);
-  $('#tamper').onchange = drawPay;
+  setupTrial(drawPay);
   // 시연용 예외 칸은 평소에 접어 둔다
   $('#demo-toggle').onclick = () => {
     const open = $('#demo-body').hidden;
@@ -236,18 +238,19 @@ function showOrder(query) {
 // 결제 버튼 글자와 금액 아래의 안내. 지금 충전하면 거절될 상태면 버튼을 끄고 이유를 알려 준다.
 // 시연용 예외 칸을 펼쳐 둔 경우에만 막힌 상태에서도 눌러서 거절되는 모습을 볼 수 있다.
 function drawPay() {
-  const tamper = $('#tamper').checked;
-  $('#pay').textContent = tamper ? '1,000원만 결제하기' : `${num(amount)}원 충전하기`;
+  const tamper = trialOf() === 'tamper';
+  $('#pay').textContent = tamper ? '1,000원만 결제하기' : trialOf() ? `${num(amount)}원으로 예외 체험하기` : `${num(amount)}원 충전하기`;
   $('#amount-box').classList.toggle('tampered', tamper);
   const block = chargeBlock(status, amount, config.dailyLimit);
   const demoOpen = !$('#demo').hidden && !$('#demo-body').hidden;
   $('#pay').disabled = !payReady || paying || (Boolean(block) && !demoOpen);
   // 스위치가 하나라도 켜져 있으면 접힌 시연 칸 제목 옆에 알려 준다
-  if (status) $('#demo-state').textContent = tamper || block ? '켜진 예외가 있습니다' : '';
+  if (status) $('#demo-state').textContent = block ? '켜진 예외가 있습니다' : '';
+  // 체인 상태 때문에 버튼이 꺼졌으면 그 이유를 먼저 보여 준다. 그다음은 방문자가 고른 예외 체험 안내다.
   let warning = '';
-  if (tamper) warning = `금액 조작이 켜져 있습니다. 주문은 ${num(amount)}원인데 결제는 1,000원만 해서 결제 승인 단계에서 거절됩니다.`;
-  else if (block && demoOpen) warning = `${block.reason} 시연용 예외 칸이 열려 있어서 누를 수는 있고, 누르면 ${block.step} 단계에서 거절됩니다.`;
-  else if (block) warning = `${block.reason} 지금은 충전할 수 없습니다.`;
+  if (block && !demoOpen) warning = `${block.reason} 지금은 충전할 수 없습니다.`;
+  else if (trialOf()) warning = trialNote(amount);
+  else if (block) warning = `${block.reason} 시연용 예외 칸이 열려 있어서 누를 수는 있고, 누르면 ${block.step} 단계에서 거절됩니다.`;
   say($('#receive'), warning || `${num(amount)}원 결제하면 ${num(amount)} KRWS를 받습니다`, Boolean(warning));
 }
 
@@ -352,6 +355,8 @@ function orderItem(order, withRefund) {
     el('p', { className: 'sub', textContent: when }));
   if (order.issue_tx) item.append(el('p', { className: 'sub' }, '발행 ', txLink(order.issue_tx, config.chainId, true)));
   if (order.redeem_tx) item.append(el('p', { className: 'sub' }, '소각 ', txLink(order.redeem_tx, config.chainId, true)));
+  // 예외 체험으로 만든 주문은 상태 옆에 체험이라고 붙여서 보통 충전과 구분한다
+  if (order.trial) item.querySelector('.tag').after(' ', el('span', { className: 'tag trial', textContent: '체험' }));
   if (order.reason) item.append(el('p', { className: 'sub', textContent: order.reason }));
   if (withRefund) {
     // 환불 중이면 세 단계가 어디까지 왔는지 보여 준다.

@@ -39,6 +39,8 @@ const tables = [
     kakao_id text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
+  // 방문자용 예외 체험으로 만든 주문이면 고른 조건(tamper, reserve, kyc, limit)을 적는다. 보통 주문은 비어 있다.
+  'ALTER TABLE krws_orders ADD COLUMN IF NOT EXISTS trial text',
 ];
 
 // 정산이 아직 안 끝난 주문 상태. 결제는 됐는데 발행을 기다리거나, KRWS 를 갖고 있거나(환불 안 함),
@@ -59,9 +61,9 @@ export function openOrders(db) {
     async createTables() {
       for (const sql of tables) await db.query(sql);
     },
-    // kakaoId 는 주문한 사람의 카카오 회원번호다. 모의 로그인이면 mock 이 들어간다.
-    add: (orderId, amount, mode, kakaoId) =>
-      one('INSERT INTO krws_orders (order_id, amount, mode, kakao_id) VALUES ($1, $2, $3, $4) RETURNING *', [orderId, amount, mode, kakaoId]),
+    // kakaoId 는 주문한 사람의 카카오 회원번호다. 모의 로그인이면 mock 이 들어간다. trial 은 체험 주문일 때만 들어온다.
+    add: (orderId, amount, mode, kakaoId, trial = null) =>
+      one('INSERT INTO krws_orders (order_id, amount, mode, kakao_id, trial) VALUES ($1, $2, $3, $4, $5) RETURNING *', [orderId, amount, mode, kakaoId, trial]),
     // 결제하지 않고 하루가 지난 주문(created)을 지운다. 이 상태에서는 발행·소각 표시(krws_sent)가 없다.
     dropStale: () => db.query("DELETE FROM krws_orders WHERE status = 'created' AND created_at < now() - interval '1 day'"),
     // 이 사람이 최근 1분 동안 만든 주문 수
