@@ -45,17 +45,19 @@ export function say(node, text, error = false) {
 
 // 주문이 끝날 때까지 같은 요청을 다시 보낸다. 서버는 요청 한 번에 한 단계만 진행한다.
 // working 은 아직 할 일이 남은 주문 상태들이다. 응답이 올 때마다 show 를 부른다.
-export async function follow(path, body, working, show) {
+// stopped() 가 참이 되면(단계 칸을 닫으면) 더 보내지 않고 멈춘다.
+export async function follow(path, body, working, show, stopped = () => false) {
   let last;
-  for (let round = 0; round < 60; round++) {
+  for (let round = 0; round < 60 && !stopped(); round++) {
     last = await post(path, body);
+    if (stopped()) return last;
     await show(last, true);
     const retry = last.status === 0 || last.status >= 500; // 잠깐의 오류는 다시 물어본다
     if (!retry && (last.status >= 400 || !working.includes(last.data.order?.status))) break;
     // 다음 단계가 바로 있으면 조금 뒤, 블록 확인을 기다리는 중(202)이거나 오류면 3초 뒤에 다시 보낸다.
     await sleep(last.status === 200 ? 800 : 3000);
   }
-  await show(last, false);
+  if (!stopped()) await show(last, false);
   return last;
 }
 
