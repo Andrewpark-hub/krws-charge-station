@@ -51,7 +51,7 @@ export async function load() {
   $('#info-arrival').textContent = data.arrival.count
     ? `결제 승인 뒤 약 ${data.arrival.seconds}초 (최근 ${data.arrival.count}건 평균)`
     : local ? '블록 1개 확인 뒤 (아직 잰 기록 없음)' : '블록 1~2개 확인 뒤, 12~24초쯤 (아직 잰 기록 없음)';
-  setSupply(data.supply, data.now);
+  setSupply(data.supply, data.now, data.total);
 }
 
 // isLocal 은 체인이 로컬 anvil 인지다. anvil 은 트랜잭션이 오면 바로 블록을 만들어서 12초 간격이 아니다.

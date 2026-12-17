@@ -56,21 +56,51 @@ export function connect(env) {
 }
 
 // 화면과 준비금 확인에 쓰는 체인 상태
+// 값을 하나씩 따로 읽으면 그 사이에 블록이 생겨서 서로 다른 시점의 값이 섞일 수 있다.
+// 그래서 최신 블록을 먼저 정하고, 나머지 값은 전부 그 블록 기준으로 읽는다.
+// 물어본 노드가 방금 나온 블록을 아직 못 받았으면 오류가 나므로, 그때는 한 번만 다시 읽는다.
 export async function readStatus(chain) {
+  try {
+    return await readAtLatest(chain);
+  } catch {
+    return readAtLatest(chain);
+  }
+}
+
+async function readAtLatest(chain) {
   const { krws, provider, user } = chain;
-  const [balance, totalSupply, reserve, reportedAt, kyc, issuedDay, issuedToday, block] = await Promise.all([
-    krws.balanceOf(user.address), krws.totalSupply(), krws.reserve(), krws.reserveUpdatedAt(),
-    krws.isVerified(user.address), krws.issuedDay(), krws.issuedToday(), provider.getBlock('latest'),
+  const block = await provider.getBlock('latest');
+  const at = { blockTag: block.number };
+  const [balance, totalSupply, reserve, reportedAt, kyc, issuedDay, issuedToday] = await Promise.all([
+    krws.balanceOf(user.address, at), krws.totalSupply(at), krws.reserve(at), krws.reserveUpdatedAt(at),
+    krws.isVerified(user.address, at), krws.issuedDay(at), krws.issuedToday(at),
   ]);
   return {
     balance: Number(balance),
     totalSupply: Number(totalSupply),
     reserve: Number(reserve),
     reserveFresh: block.timestamp <= Number(reportedAt) + DAY,
+    // 감사인이 마지막으로 보고한 시각과 이 블록의 시각(초). 보고가 몇 초 뒤 만료되는지 셀 때 쓴다.
+    reportedAt: Number(reportedAt),
+    time: block.timestamp,
     kyc,
     // 컨트랙트는 날짜가 바뀐 뒤 첫 발행 때 issuedToday 를 0으로 되돌린다. 화면에는 미리 0으로 보여 준다.
     issuedToday: Number(issuedDay) === Math.floor(block.timestamp / DAY) ? Number(issuedToday) : 0,
-    block: block.number, // 방금 읽은 최신 블록 번호
+    block: block.number, // 값을 읽은 블록 번호
+  };
+}
+
+// 운영 상태 화면(status.html)에 쓰는 값. readStatus 와 같은 블록에서 발행사와 시연 지갑의 ETH 잔액을 더 읽는다.
+// ETH 는 가스비다. 이게 바닥나면 발행과 환불 트랜잭션을 보낼 수 없다.
+export async function readOps(chain) {
+  const { provider, issuer, user } = chain;
+  const status = await readStatus(chain);
+  const at = status.block;
+  const [issuerWei, userWei] = await Promise.all([provider.getBalance(issuer.address, at), provider.getBalance(user.address, at)]);
+  return {
+    ...status,
+    issuer: { address: issuer.address, eth: ethers.formatEther(issuerWei) },
+    user: { address: user.address, eth: ethers.formatEther(userWei) },
   };
 }
 

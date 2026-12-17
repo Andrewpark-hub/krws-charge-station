@@ -93,19 +93,39 @@ export function openOrders(db) {
     release: (orderId, kind) => db.query('DELETE FROM krws_sent WHERE order_id = $1 AND kind = $2', [orderId, kind]),
     // 화면의 "최근 충전과 환불" 목록, 발행량 차트, 예상 도착 시간에 쓰는 값.
     // 모든 사람의 주문을 보지만 누구의 주문인지와 주문번호는 꺼내지 않는다.
-    async activity(mode) {
+    // 기록이 쌓여도 응답이 커지지 않게 changes 는 가장 최근 limit 건만 준다. 대신 전체 합계(issued, burned)를 따로 센다.
+    async activity(mode, limit = 200) {
       // 발행이 확인된 주문은 그 시각에 +금액, 소각이 확인된 주문은 -금액. 시각 칸이 비어 있는 예전 주문은 주문 시각으로 대신한다.
+      // 최근 것부터 limit 건을 가져온 뒤 오래된 것부터 놓는다. 같은 시각이면 발행(+)이 소각(-)보다 앞이다.
       const changes = (await db.query(
-        `SELECT COALESCE(issued_at, created_at) AS at, amount FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
-         UNION ALL
-         SELECT COALESCE(burned_at, created_at), -amount FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL
-         ORDER BY at, amount DESC`, [mode])).rows;
+        `SELECT at, amount FROM (
+           SELECT COALESCE(issued_at, created_at) AS at, amount FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
+           UNION ALL
+           SELECT COALESCE(burned_at, created_at), -amount FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL
+         ) AS all_changes ORDER BY at DESC, amount ASC LIMIT $2`, [mode, limit])).rows.reverse();
+      // 전체 기간의 발행과 소각 합계(원 단위, 주문 기준)
+      const sums = await one(
+        `SELECT COALESCE(sum(amount) FILTER (WHERE issue_block IS NOT NULL), 0)::int AS issued,
+                COALESCE(sum(amount) FILTER (WHERE redeem_block IS NOT NULL), 0)::int AS burned
+         FROM krws_orders WHERE mode = $1`, [mode]);
       // 최근 10건에서 결제 승인부터 발행 확인까지 걸린 시간의 평균(초)
       const arrival = await one(
         `SELECT round(avg(seconds))::int AS seconds, count(*)::int AS count FROM (
            SELECT extract(epoch FROM issued_at - paid_at) AS seconds FROM krws_orders
            WHERE mode = $1 AND paid_at IS NOT NULL AND issued_at IS NOT NULL ORDER BY issued_at DESC LIMIT 10) AS last`, [mode]);
-      return { changes, arrival };
+      return { changes, arrival, issued: sums.issued, burned: sums.burned };
+    },
+    // 하루(zone 시간대 기준)마다 확인된 충전(발행)과 환불(소각) 금액. 최근 days 일, 오래된 날부터.
+    async daily(mode, zone = 'Asia/Seoul', days = 30) {
+      return (await db.query(
+        `SELECT day, sum(issued)::bigint AS issued, sum(burned)::bigint AS burned FROM (
+           SELECT to_char(COALESCE(issued_at, created_at) AT TIME ZONE $3, 'YYYY-MM-DD') AS day, amount AS issued, 0 AS burned
+             FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
+           UNION ALL
+           SELECT to_char(COALESCE(burned_at, created_at) AT TIME ZONE $3, 'YYYY-MM-DD'), 0, amount
+             FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL) AS moves
+         WHERE day >= to_char(now() AT TIME ZONE $3 - make_interval(days => $2), 'YYYY-MM-DD')
+         GROUP BY day ORDER BY day`, [mode, days - 1, zone])).rows.map(row => ({ day: row.day, issued: Number(row.issued), burned: Number(row.burned) }));
     },
     // 이 사람의 정산이 안 끝난 주문 수와 금액 합계
     unsettled: (kakaoId, mode) => one(
@@ -117,13 +137,18 @@ export function openOrders(db) {
       await db.query("UPDATE krws_orders SET kakao_id = 'left' WHERE kakao_id = $1", [kakaoId]);
       await db.query('DELETE FROM krws_questions WHERE kakao_id = $1', [kakaoId]);
     },
-    // 질문 하나를 적고, 최근 24시간 동안 이 사람이 한 질문 수를 돌려준다.
-    async countQuestion(kakaoId) {
+    // 최근 24시간 동안 이 사람이 한 질문 수(mine)와 모든 사람의 질문 수(total)
+    async countQuestions(kakaoId) {
       // 하루치만 세므로 이틀이 지난 기록은 지운다
       await db.query("DELETE FROM krws_questions WHERE created_at < now() - interval '2 days'");
+      const row = await one(
+        `SELECT count(*)::int AS total, (count(*) FILTER (WHERE kakao_id = $1))::int AS mine
+         FROM krws_questions WHERE created_at > now() - interval '1 day'`, [kakaoId]);
+      return { mine: row.mine, total: row.total };
+    },
+    // 질문 하나를 적는다. 한도에 걸린 질문은 적지 않아서 한 사람이 합계 한도를 혼자 다 쓰지 못한다.
+    async addQuestion(kakaoId) {
       await db.query('INSERT INTO krws_questions (kakao_id) VALUES ($1)', [kakaoId]);
-      const row = await one("SELECT count(*)::int AS n FROM krws_questions WHERE kakao_id = $1 AND created_at > now() - interval '1 day'", [kakaoId]);
-      return row.n;
     },
   };
 }
