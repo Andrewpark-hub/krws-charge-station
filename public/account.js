@@ -48,11 +48,32 @@ async function init() {
     say($('#recovery-note'), '지금 한 번만 보여 줍니다. 이 화면을 닫기 전에 적어 두세요.', true);
   };
 
+  // 환불하지 않은 충전이 남아 있으면 바로 지우지 않고 탈퇴 신청으로 받는다
+  const owed = me.unsettled.count > 0;
+  const date = text => new Date(text).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' });
+  if (owed) {
+    $('#leave-text').hidden = true; // "바로 지웁니다" 는 이때 맞지 않는다
+    $('#owed').hidden = false;
+    $('#owed-text').textContent = `환불하지 않은 충전이 ${me.unsettled.count}건(${me.unsettled.amount.toLocaleString('ko-KR')} KRWS) 있습니다.`;
+    $('#leave-sure-text').textContent = '남은 충전을 환불할 때까지 기록이 남는다는 것을 확인했습니다';
+    $('#leave-button').textContent = '기록을 남기고 탈퇴 신청하기';
+  }
+  // 이미 탈퇴를 신청한 사람
+  if (me.left) {
+    $('#leave-text').hidden = false;
+    $('#leave-text').textContent = `${date(me.left.leftAt)}에 탈퇴를 신청했습니다. 남은 충전 기록은 ${date(me.left.keepUntil)}까지 보관합니다.`
+      + (owed ? ' 남은 충전을 모두 환불하면 탈퇴를 마칠 수 있습니다.' : ' 남은 충전을 모두 정리했습니다. 아래 버튼을 누르면 탈퇴를 마치고 기록을 지웁니다.');
+    $('#owed').hidden = true;
+    $('#leave-form').hidden = owed;
+    $('#leave-button').textContent = '탈퇴 마치고 내 정보 지우기';
+  }
+
   $('#leave-form').onsubmit = async event => {
     event.preventDefault();
-    const { status, data } = await post('/api/account/leave', { password: $('#leave-password').value });
+    const { status, data } = await post('/api/account/leave', { password: $('#leave-password').value, keep: owed });
     if (status !== 200) return say($('#leave-note'), data.message || '다시 시도해 주세요.', true);
-    location.assign('/index.html?left=1'); // 로그인 입구가 지웠다고 알려 준다
+    // 로그인 입구가 지웠는지, 기록을 남기고 신청만 받았는지 알려 준다
+    location.assign(data.kept ? '/index.html?left=kept' : '/index.html?left=1');
   };
   $('#logout').onclick = async () => {
     await post('/api/auth/logout', {});

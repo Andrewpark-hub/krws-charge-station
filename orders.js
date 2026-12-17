@@ -40,6 +40,10 @@ const tables = [
   )`,
 ];
 
+// 정산이 아직 안 끝난 주문 상태. 결제는 됐는데 발행을 기다리거나, KRWS 를 갖고 있거나(환불 안 함),
+// 환불이나 결제 취소가 진행 중인 것이다. created(결제 전), rejected, canceled, refunded 는 돈이 남아 있지 않다.
+const UNSETTLED = "('paid', 'issuing', 'issued', 'failed', 'redeeming', 'burned')";
+
 export function openOrders(db) {
   const one = async (sql, values) => (await db.query(sql, values)).rows[0];
   return {
@@ -86,6 +90,10 @@ export function openOrders(db) {
            WHERE mode = $1 AND paid_at IS NOT NULL AND issued_at IS NOT NULL ORDER BY issued_at DESC LIMIT 10) AS last`, [mode]);
       return { changes, arrival };
     },
+    // 이 사람의 정산이 안 끝난 주문 수와 금액 합계
+    unsettled: (kakaoId, mode) => one(
+      `SELECT count(*)::int AS count, COALESCE(sum(amount), 0)::int AS amount FROM krws_orders
+       WHERE kakao_id = $1 AND mode = $2 AND status IN ${UNSETTLED}`, [kakaoId, mode]),
     // 탈퇴한 사람의 흔적을 지운다. 주문은 발행량 기록으로 남기되 회원 번호를 left 로 바꿔서 누구 것인지 알 수 없게 하고,
     // 도우미 질문 횟수 기록은 지운다.
     async forget(kakaoId) {

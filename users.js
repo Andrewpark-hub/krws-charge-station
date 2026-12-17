@@ -15,12 +15,24 @@ const table = `CREATE TABLE IF NOT EXISTS krws_users (
 // user_id 는 주문에 적는 회원 번호다(u_ 로 시작하는 무작위 값). agreed_at 은 약관과 개인정보 수집·이용에 동의한 시각,
 // failed 는 비밀번호를 연달아 틀린 횟수, locked_until 은 로그인이 잠긴 시각의 끝이다.
 
+// 환불하지 않은 충전이 남은 채로 탈퇴를 신청한 사람. 탈퇴를 신청한 때와 기록을 보관하는 기한(5년 뒤)을 적는다.
+// 아이디로 가입한 사람은 krws_users 줄도 지우지 않고 남겨서, 같은 아이디와 비밀번호로 들어와 남은 충전을 환불받을 수 있게 한다.
+// 카카오로 들어온 사람은 주문에 카카오 회원번호가 그대로 남아 있어서 카카오로 다시 로그인하면 된다.
+const leftTable = `CREATE TABLE IF NOT EXISTS krws_left (
+  user_id text PRIMARY KEY,
+  left_at timestamptz NOT NULL DEFAULT now(),
+  keep_until timestamptz NOT NULL DEFAULT now() + interval '5 years'
+)`;
+
 export const LOCK_AFTER = 5; // 연달아 이만큼 틀리면 5분 동안 잠근다
 
 export function openUsers(db) {
   const one = async (sql, values) => (await db.query(sql, values)).rows[0];
   return {
-    createTables: () => db.query(table),
+    async createTables() {
+      await db.query(table);
+      await db.query(leftTable);
+    },
     // 새 회원을 넣는다. 이미 있는 아이디면 넣지 않고 undefined 를 돌려준다.
     add: user => one(
       `INSERT INTO krws_users (user_id, login_id, nickname, password_hash, recovery_hash) VALUES ($1, $2, $3, $4, $5)
@@ -43,6 +55,15 @@ export function openUsers(db) {
       [userId, passwordHash, recoveryHash ?? null]),
     // 탈퇴하면 회원 줄을 지운다
     remove: userId => db.query('DELETE FROM krws_users WHERE user_id = $1', [userId]),
+    // 탈퇴 신청을 적는다. 이미 신청한 사람이면 처음 신청한 줄을 그대로 돌려준다.
+    async markLeft(userId) {
+      await db.query('INSERT INTO krws_left (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
+      return one('SELECT * FROM krws_left WHERE user_id = $1', [userId]);
+    },
+    // 탈퇴를 신청한 사람이면 그 줄을, 아니면 undefined 를 돌려준다
+    leftOf: userId => one('SELECT * FROM krws_left WHERE user_id = $1', [userId]),
+    // 탈퇴를 마치면 신청 줄도 지운다
+    unmarkLeft: userId => db.query('DELETE FROM krws_left WHERE user_id = $1', [userId]),
     // 최근 한 시간 동안 가입한 사람 수. 한꺼번에 너무 많이 가입하는 것을 막는 데 쓴다.
     async recentCount() {
       return (await one("SELECT count(*)::int AS n FROM krws_users WHERE created_at > now() - interval '1 hour'")).n;

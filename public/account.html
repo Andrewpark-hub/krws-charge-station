@@ -73,16 +73,22 @@
 
   <section aria-labelledby="leave-title" id="leave-section">
     <h2 id="leave-title">탈퇴</h2>
-    <p class="sub">탈퇴하면 저장된 회원 정보를 바로 지우고, 충전 내역에서 내 회원 번호를 지워서 누구의 내역이었는지 알 수 없게 합니다. 지운 뒤에는 되돌릴 수 없고, 환불하지 않은 충전도 더는 환불할 수 없습니다.</p>
+    <p class="sub" id="leave-text">탈퇴하면 저장된 회원 정보를 바로 지우고, 충전 내역에서 내 회원 번호를 지워서 누구의 내역이었는지 알 수 없게 합니다. 지운 뒤에는 되돌릴 수 없습니다.</p>
+    <!-- 환불하지 않은 충전이 남아 있을 때만 보인다 -->
+    <div id="owed" hidden>
+      <p class="note error" id="owed-text"></p>
+      <p class="sub">먼저 <a href="/index.html">충전소</a>의 환불 탭에서 환불하는 것을 권합니다. 그래도 지금 탈퇴하면 남은 충전과 회원 번호는 지우지 않고 5년 동안 보관합니다. 그 사이에 같은 방법으로 다시 로그인하면 남은 충전을 환불받을 수 있고, 새로 충전할 수는 없습니다. 정산을 모두 마친 뒤 이 화면에서 탈퇴를 누르면 그때 지웁니다.</p>
+    </div>
     <form class="fields" id="leave-form">
       <div id="leave-password-row" hidden>
         <label for="leave-password">비밀번호</label>
         <input id="leave-password" name="password" type="password" autocomplete="current-password" maxlength="72">
       </div>
-      <label class="check"><input type="checkbox" id="leave-sure" required> 되돌릴 수 없다는 것을 확인했습니다</label>
-      <button class="small danger">탈퇴하고 내 정보 지우기</button>
+      <label class="check"><input type="checkbox" id="leave-sure" required> <span id="leave-sure-text">되돌릴 수 없다는 것을 확인했습니다</span></label>
+      <button class="small danger" id="leave-button">탈퇴하고 내 정보 지우기</button>
       <p class="note error" role="alert" id="leave-note"></p>
     </form>
+    <p class="sub help-desk">로그인할 방법을 모두 잃었는데 환불받지 못한 충전이 남아 있으면 고객센터로 문의하세요. 수업 실습이라 고객센터 대신 <a href="https://github.com/Andrewpark-hub/krws-charge-station/issues" target="_blank" rel="noreferrer">GitHub 저장소의 이슈</a>로 받습니다.</p>
   </section>
 </main>
 

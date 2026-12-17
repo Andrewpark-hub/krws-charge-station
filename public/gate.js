@@ -73,8 +73,11 @@ export function setupGate(me) {
   arrowTabs($('.gate-card .tabs'));
   // 비밀번호 확인 칸을 고쳐 쓰면 앞에서 띄운 알림을 지운다
   for (const field of document.querySelectorAll('.gate-card [name=again], .gate-card [name=loginId]')) field.oninput = () => field.setCustomValidity('');
-  // 탈퇴하고 돌아온 사람에게는 지웠다고 알려 준다
-  if (new URLSearchParams(location.search).has('left')) $('#gate-note').textContent = '탈퇴했습니다. 회원 정보를 지웠습니다.';
+  // 탈퇴하고 돌아온 사람에게는 지웠는지, 기록을 남기고 신청만 받았는지 알려 준다
+  const left = new URLSearchParams(location.search).get('left');
+  if (left) $('#gate-note').textContent = left === 'kept'
+    ? '탈퇴를 신청했습니다. 환불하지 않은 충전 기록은 5년 동안 보관합니다. 같은 방법으로 다시 로그인하면 남은 충전을 환불받을 수 있습니다.'
+    : '탈퇴했습니다. 회원 정보를 지웠습니다.';
   wire('signin', '/api/auth/signin', () => location.assign('/'));
   wire('signup', '/api/auth/signup', showRecovery);
   wire('reset', '/api/auth/reset', showRecovery);

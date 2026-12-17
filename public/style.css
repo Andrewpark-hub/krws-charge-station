@@ -221,6 +221,7 @@ button.link:hover, a.link:hover { background: none; color: var(--color-ink); }
 
 /* 충전 패널. 맨 위에 잔액, 그 아래 충전, 환불, 내역 탭 */
 .asset { padding-bottom: var(--space-sm); border-bottom: 1px solid var(--color-rule); }
+.left-note { margin: var(--space-sm) 0 0; }
 .asset .pane-head { margin-bottom: 0; }
 .label { font-size: var(--text-sm); font-weight: 600; color: var(--color-ink-2); }
 .total { font-size: var(--text-md); font-weight: 600; color: var(--color-ink-2); }
@@ -521,3 +522,4 @@ dl.summary dd.wide { margin-top: calc(-1 * var(--space-2xs)); font-family: var(-
   #tape-toggle { display: none; }
   button, a.button, .partners li, .partners svg { transition: none; }
 }
+.help-desk { margin-top: var(--space-md); }

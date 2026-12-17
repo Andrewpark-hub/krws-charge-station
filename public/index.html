@@ -110,7 +110,7 @@
           <dl class="consent">
             <div><dt>목적</dt><dd>회원 가입과 로그인, 내 충전 내역 보여 주기</dd></div>
             <div><dt>항목</dt><dd>아이디, 비밀번호, 닉네임</dd></div>
-            <div><dt>보유 기간</dt><dd>탈퇴할 때까지. 탈퇴하면 바로 지웁니다</dd></div>
+            <div><dt>보유 기간</dt><dd>탈퇴할 때까지. 탈퇴하면 바로 지웁니다. 환불하지 않은 충전이 남은 채 탈퇴를 신청하면 환불을 위해 5년 동안 둡니다</dd></div>
             <div><dt>거부할 권리</dt><dd>동의하지 않을 수 있습니다. 동의하지 않으면 아이디로 가입할 수 없습니다</dd></div>
           </dl>
           <label class="check"><input type="checkbox" name="overseas" required> [필수] 개인정보를 나라 밖 서버에 보관하는 데 동의합니다</label>
@@ -118,7 +118,7 @@
             <div><dt>옮기는 항목</dt><dd>아이디, 되찾을 수 없게 바꾼 비밀번호, 닉네임</dd></div>
             <div><dt>나라, 때, 방법</dt><dd>미국. 가입하거나 로그인할 때 암호화된 통신(HTTPS)으로 보내 저장합니다</dd></div>
             <div><dt>받는 곳</dt><dd>Vercel Inc. (서버, privacy@vercel.com), Neon을 운영하는 Databricks Inc. (DB, privacy@databricks.com)</dd></div>
-            <div><dt>받는 곳의 목적과 기간</dt><dd>서버와 DB를 돌리고 보관하는 일, 탈퇴할 때까지</dd></div>
+            <div><dt>받는 곳의 목적과 기간</dt><dd>서버와 DB를 돌리고 보관하는 일, 탈퇴할 때까지(환불하지 않은 충전이 남은 채 탈퇴를 신청하면 5년)</dd></div>
             <div><dt>거부 방법과 결과</dt><dd>이 칸을 비워 두면 됩니다. 동의하지 않으면 아이디로 가입할 수 없습니다</dd></div>
           </dl>
           <p class="sub">자세한 내용은 <a href="/privacy.html" target="_blank">개인정보 처리방침</a>에 있습니다.</p>
@@ -274,6 +274,8 @@
         <p class="sub">로그인한 모든 사람이 같이 쓰는 지갑입니다.</p>
         <p class="wallet sub" id="wallet"></p>
       </div>
+      <!-- 탈퇴를 신청한 사람에게만 보인다. 어느 탭을 열어도 보이게 탭 위에 둔다 -->
+      <p class="note error left-note" id="left-note" hidden><span>탈퇴를 신청한 계정이라 새로 충전할 수 없습니다. 남은 충전을 환불한 뒤 <a href="/account.html">내 정보</a>에서 탈퇴를 마치세요.</span></p>
 
       <div class="panel-head">
         <h2 id="panel-title">원화로 KRWS 충전과 환불</h2>

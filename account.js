@@ -26,7 +26,8 @@ const messages = {
 // users 와 orders 는 DB 함수 묶음이다. signIn(res, user) 은 로그인 쿠키를 굽고, signOut(res) 은 지우고,
 // userOf(req) 는 쿠키에서 로그인한 사람을 읽는다. 셋 다 lib/app.js 에 있다.
 // place 는 회원 정보가 저장되는 곳을 화면에 알려 주는 글자다(예: Neon us-east-1).
-export function accountRoutes({ users, orders, signIn, signOut, userOf, place }) {
+// mode 는 결제 방식(mock, toss-test)이다. 정산이 안 끝난 주문을 셀 때 쓴다.
+export function accountRoutes({ users, orders, signIn, signOut, userOf, place, mode }) {
   const router = express.Router();
   const stop = (res, status, message) => res.status(status).json({ message });
 
@@ -92,17 +93,21 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, place })
 
   // 여기부터는 로그인한 사람만 쓴다.
   // 내 정보 보기. 서버가 나에 대해 저장하고 있는 것을 그대로 보여 준다.
+  // unsettled 는 정산이 안 끝난 충전의 건수와 금액, left 는 탈퇴를 신청했으면 신청한 때와 보관 기한이다.
   router.get('/account', async (req, res) => {
     const me = userOf(req);
     if (!me) return stop(res, 401, messages.login);
     const user = await users.findById(me.id);
-    if (user) return res.json({ via: 'id', loginId: user.login_id, nickname: user.nickname, createdAt: user.created_at, agreedAt: user.agreed_at, place });
     // 탈퇴한 뒤에 다른 기기에 남아 있던 쿠키라면 로그인을 푼다
-    if (me.id.startsWith('u_')) {
+    if (!user && me.id.startsWith('u_')) {
       signOut(res);
       return stop(res, 401, messages.login);
     }
-    res.json({ via: me.id === 'mock' ? 'mock' : 'kakao', nickname: me.nickname, place });
+    const unsettled = await orders.unsettled(me.id, mode);
+    const leftRow = await users.leftOf(me.id);
+    const left = leftRow ? { leftAt: leftRow.left_at, keepUntil: leftRow.keep_until } : null;
+    if (user) return res.json({ via: 'id', loginId: user.login_id, nickname: user.nickname, createdAt: user.created_at, agreedAt: user.agreed_at, place, unsettled, left });
+    res.json({ via: me.id === 'mock' ? 'mock' : 'kakao', nickname: me.nickname, place, unsettled, left });
   });
 
   // 비밀번호 바꾸기. 지금 비밀번호를 한 번 더 확인한다.
@@ -130,8 +135,10 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, place })
     res.json({ recoveryCode });
   });
 
-  // 탈퇴. 회원 줄을 지우고, 주문에 적힌 회원 번호를 지워서 누구의 주문이었는지 알 수 없게 한다.
+  // 탈퇴. 정산이 다 끝났으면 회원 줄을 지우고, 주문에 적힌 회원 번호를 지워서 누구의 주문이었는지 알 수 없게 한다.
   // 카카오로 들어온 사람은 회원 줄이 없으므로 주문의 카카오 회원번호만 지운다.
+  // 정산이 안 끝난 충전이 있으면 바로 지우지 않는다. 지우면 그 사람이 남은 돈을 돌려받을 길이 없어지기 때문이다.
+  // 이때는 건수를 알려 주고, 본인이 keep 을 보내 한 번 더 확인하면 탈퇴 신청으로 적어 두고 기록은 5년 동안 남긴다.
   router.post('/account/leave', async (req, res) => {
     const me = userOf(req);
     if (!me) return stop(res, 401, messages.login);
@@ -139,8 +146,18 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, place })
     if (me.id === 'mock') return stop(res, 400, '모의 로그인은 탈퇴할 수 없습니다.');
     const user = await users.findById(me.id);
     if (user && !(typeof req.body?.password === 'string' && await checkSecret(req.body.password, user.password_hash))) return stop(res, 401, '비밀번호가 맞지 않습니다.');
+    const owed = await orders.unsettled(me.id, mode);
+    if (owed.count > 0) {
+      if (req.body?.keep !== true) {
+        return res.status(409).json({ message: `환불하지 않은 충전이 ${owed.count}건(${owed.amount.toLocaleString('ko-KR')} KRWS) 있습니다. 먼저 환불하거나, 기록을 남기고 탈퇴를 신청하세요.`, unsettled: owed });
+      }
+      const left = await users.markLeft(me.id);
+      signOut(res);
+      return res.json({ kept: true, keepUntil: left.keep_until });
+    }
     await orders.forget(me.id);
     if (user) await users.remove(user.user_id);
+    await users.unmarkLeft(me.id);
     signOut(res);
     res.json({});
   });

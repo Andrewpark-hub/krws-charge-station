@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, charge } from './helper.js';
+import { startApp, charge, refund } from './helper.js';
 import { hashSecret, checkSecret, newRecoveryCode } from '../auth.js';
 
 const agree = { age: true, terms: true, privacy: true, overseas: true };
@@ -97,7 +97,8 @@ test('내 정보와 탈퇴: 저장된 정보를 보여 주고, 탈퇴하면 회�
   assert.deepEqual([mine.via, mine.loginId, mine.nickname], ['id', 'sesac01', '새싹']);
   assert.ok(Date.parse(mine.createdAt) && Date.parse(mine.agreedAt));
   // 모의 로그인(또는 카카오)으로 들어온 사람은 회원 줄이 없다
-  assert.deepEqual((await api('/api/account')).data, { via: 'mock', nickname: '모의 사용자', place: '이 컴퓨터' });
+  const none = { count: 0, amount: 0 };
+  assert.deepEqual((await api('/api/account')).data, { via: 'mock', nickname: '모의 사용자', place: '이 컴퓨터', unsettled: none, left: null });
   assert.equal((await client()('/api/account')).status, 401);
 
   // 비밀번호 바꾸기는 지금 비밀번호가 맞아야 한다
@@ -116,11 +117,69 @@ test('내 정보와 탈퇴: 저장된 정보를 보여 주고, 탈퇴하면 회�
   const { orderId } = await charge(member);
   // 탈퇴도 비밀번호를 확인한다
   assert.equal((await member('/api/account/leave', { password: form.password })).status, 401);
+  // 환불하지 않은 충전이 있으면 바로 지우지 않고 건수를 알려 준다
+  assert.deepEqual((await member('/api/account')).data.unsettled, { count: 1, amount: 10000 });
+  const owed = await member('/api/account/leave', { password: 'next-pass-2027' });
+  assert.equal(owed.status, 409);
+  assert.equal(owed.data.message, '환불하지 않은 충전이 1건(10,000 KRWS) 있습니다. 먼저 환불하거나, 기록을 남기고 탈퇴를 신청하세요.');
+  // 환불을 마치면 정산할 것이 없어서 바로 지운다
+  assert.equal((await refund(member, orderId)).order.status, 'refunded');
+  assert.deepEqual((await member('/api/account')).data.unsettled, none);
   assert.equal((await member('/api/account/leave', { password: 'next-pass-2027' })).status, 200);
   assert.equal((await member('/api/me')).data.user, null);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM krws_users')).rows[0].n, 0);
   assert.equal((await db.query('SELECT kakao_id FROM krws_orders WHERE order_id = $1', [orderId])).rows[0].kakao_id, 'left');
   assert.equal((await client()('/api/auth/signin', { loginId: form.loginId, password: 'next-pass-2027' })).status, 401);
+});
+
+test('미정산 탈퇴: 기록을 남기고 탈퇴를 신청하면, 다시 로그인해서 환불만 할 수 있고 정산을 마치면 지운다', async t => {
+  const { client, db } = await startApp(t);
+  const member = client();
+  await member('/api/auth/signup', form);
+  const { orderId } = await charge(member);
+
+  // 본인이 한 번 더 확인(keep)하면 탈퇴 신청으로 받고 로그인을 푼다. 회원 줄과 주문의 회원 번호는 그대로 둔다.
+  const kept = await member('/api/account/leave', { password: form.password, keep: true });
+  assert.equal(kept.status, 200);
+  assert.equal(kept.data.kept, true);
+  assert.equal((await member('/api/me')).data.user, null);
+  const { user_id } = (await db.query('SELECT user_id FROM krws_users')).rows[0];
+  assert.equal((await db.query('SELECT kakao_id FROM krws_orders WHERE order_id = $1', [orderId])).rows[0].kakao_id, user_id);
+  // 보관 기한은 신청한 때부터 5년 뒤다
+  const row = (await db.query("SELECT keep_until = left_at + interval '5 years' AS five FROM krws_left WHERE user_id = $1", [user_id])).rows[0];
+  assert.equal(row.five, true);
+
+  // 같은 아이디와 비밀번호로 다시 들어오면 탈퇴 신청 상태가 보이고, 새로 충전할 수는 없다
+  const back = client();
+  assert.equal((await back('/api/auth/signin', { loginId: form.loginId, password: form.password })).status, 200);
+  assert.equal((await back('/api/me')).data.left, true);
+  const mine = (await back('/api/account')).data;
+  assert.deepEqual(mine.unsettled, { count: 1, amount: 10000 });
+  assert.ok(Date.parse(mine.left.leftAt) && Date.parse(mine.left.keepUntil));
+  const blocked = await back('/api/orders', { amount: 10000 });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.data.message, '탈퇴를 신청한 계정이라 새로 충전할 수 없습니다. 남은 충전은 환불할 수 있습니다.');
+  // 환불은 할 수 있다
+  assert.equal((await refund(back, orderId)).order.status, 'refunded');
+  // 정산을 마치고 탈퇴를 누르면 그때 지운다
+  assert.equal((await back('/api/account/leave', { password: form.password })).status, 200);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM krws_users')).rows[0].n, 0);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM krws_left')).rows[0].n, 0);
+  assert.equal((await db.query('SELECT kakao_id FROM krws_orders WHERE order_id = $1', [orderId])).rows[0].kakao_id, 'left');
+
+  // 카카오로 들어온 사람도 같다. 카카오로 다시 로그인하면 같은 회원번호라서 남은 충전이 보인다.
+  const kakao = client();
+  kakao.loginAs({ id: '4242', nickname: '카카오 사용자' });
+  const second = await charge(kakao);
+  assert.equal((await kakao('/api/account/leave', {})).status, 409);
+  assert.equal((await kakao('/api/account/leave', { keep: true })).data.kept, true);
+  const again = client();
+  again.loginAs({ id: '4242', nickname: '카카오 사용자' });
+  assert.equal((await again('/api/me')).data.left, true);
+  assert.equal((await again('/api/orders', { amount: 10000 })).status, 403);
+  assert.equal((await refund(again, second.orderId)).order.status, 'refunded');
+  assert.equal((await again('/api/account/leave', {})).status, 200);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM krws_orders WHERE kakao_id = '4242'")).rows[0].n, 0);
 });
 
 test('비밀번호 저장: 같은 비밀번호도 저장되는 값이 다르고, 틀린 값은 통과하지 못한다', async () => {

@@ -56,8 +56,9 @@ async function init() {
   // 탭. 충전, 환불, 내역 중 하나만 보인다. 위 메뉴의 충전, 내역 링크도 같은 탭을 연다.
   for (const tab of document.querySelectorAll('[data-tab]')) tab.onclick = () => setTab(tab.dataset.tab);
   arrowTabs($('.panel .tabs'));
-  // 충전하고 결과 화면에서 돌아와도 보던 탭이 그대로 열리게 한다
-  setTab(sessionStorage.getItem('tab') || 'charge');
+  // 충전하고 결과 화면에서 돌아와도 보던 탭이 그대로 열리게 한다. 탈퇴를 신청한 사람은 환불 탭부터 연다.
+  setTab(me.left ? 'refund' : sessionStorage.getItem('tab') || 'charge');
+  $('#left-note').hidden = !me.left;
 
   // 충전 금액 버튼
   let widgets;
@@ -160,6 +161,8 @@ async function init() {
       return say($('#note'), '토스 결제창을 불러오지 못했습니다. 새로고침해 주세요. 환불과 내역은 그대로 쓸 수 있습니다.', true);
     }
   }
+  // 탈퇴를 신청한 사람은 새로 충전할 수 없다. 버튼을 꺼 둔 채로 둔다. 서버도 주문을 받지 않는다.
+  if (me.left) return;
   $('#pay').disabled = false;
 }
 
