@@ -6,6 +6,8 @@ import { setupChart, tick, setTotalSupply } from './chart.js';
 import { setupFeed, load as loadFeed } from './feed.js';
 import { stepsPanel, showUnpaid, trackOrder } from './steps.js';
 import { setupGate } from './gate.js';
+import { appendWatchButton } from './wallet.js';
+import { toggleLimitConfirm, clearLimitConfirm, hasLimitConfirm } from './limit-confirm.js';
 
 const $ = selector => document.querySelector(selector);
 const el = (tag, props = {}, ...children) => {
@@ -47,6 +49,7 @@ async function init() {
     ? el('a', { href: 'https://sepolia.etherscan.io/address/' + config.user, target: '_blank', rel: 'noreferrer' }, el('code', { textContent: shortHash(config.user) }))
     : el('code', { textContent: shortHash(config.user) });
   $('#wallet').replaceChildren('시연용 지갑 ', address);
+  appendWatchButton($('#wallet'), config);
   $('#info-network').textContent = local ? '로컬 연습 체인 (anvil)' : 'Sepolia 테스트넷';
   // 입금 정보. 금액은 서버가 정한 세 가지 가운데 가장 작은 것과 큰 것이다.
   $('#info-min').textContent = num(Math.min(...config.amounts)) + '원';
@@ -250,14 +253,16 @@ async function loadStatus(fresh = true) {
   $('[data-switch=reserve]').textContent = normal ? '부족하게 보고' : '정상으로 보고';
   $('#limit-state').textContent = `오늘 ${short(status.issuedToday)} KRWS 발행, 한도 ${short(config.dailyLimit)} KRWS`
     + (full && !local ? '. 한국 시간 오전 9시에 풀립니다.' : '');
-  $('[data-switch=limit]').textContent = full && local ? '다음 날로 넘기기' : '오늘 한도 채우기';
+  if (full) clearLimitConfirm();
+  $('[data-switch=limit]').textContent = hasLimitConfirm() ? '취소' : full && local ? '다음 날로 넘기기' : '오늘 한도 채우기';
   $('[data-switch=limit]').disabled = full && !local;
   drawPay();
 }
 
 // 스위치를 누르면 서버가 트랜잭션을 보내고 해시를 돌려준다. 블록에 들어갈 때까지 3초마다 확인한다.
-async function flip(name) {
-  if (name === 'limit' && !local && !confirm('Sepolia에서는 내일 오전 9시까지 충전이 막힙니다. 한도를 채울까요?')) return;
+async function flip(name, confirmed = false) {
+  if (name === 'limit' && !local && !confirmed) return toggleLimitConfirm($('[data-switch=limit]'), () => flip('limit', true));
+  clearLimitConfirm();
   const buttons = document.querySelectorAll('[data-switch]');
   for (const button of buttons) button.disabled = true;
   say($('#demo-note'), '트랜잭션을 보내는 중입니다.');
@@ -288,7 +293,10 @@ async function loadOrders() {
 
 // 탭을 바꾼다. 위 메뉴의 같은 이름 링크에도 지금 보는 탭이라고 표시하고, 고른 탭을 이 브라우저 탭에 기억해 둔다.
 function setTab(name) {
-  for (const tab of document.querySelectorAll('.panel [role=tab]')) tab.setAttribute('aria-selected', tab.dataset.tab === name);
+  for (const tab of document.querySelectorAll('.panel [role=tab]')) {
+    tab.setAttribute('aria-selected', tab.dataset.tab === name);
+    tab.tabIndex = tab.dataset.tab === name ? 0 : -1; // 선택된 탭만 Tab 키로 들어가게 맞춘다
+  }
   for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== 'view-' + name;
   for (const link of document.querySelectorAll('.menu [data-tab]')) link.toggleAttribute('aria-current', link.dataset.tab === name);
   sessionStorage.setItem('tab', name);

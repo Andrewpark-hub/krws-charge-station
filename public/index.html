@@ -24,7 +24,7 @@
       <a href="#panel" data-tab="charge">충전</a>
       <a href="#panel" data-tab="refund">환불</a>
       <a href="#panel" data-tab="history">내역</a>
-      <a href="#demo" id="menu-demo" hidden>예외</a>
+      <a href="#demo" id="menu-demo" hidden>시연 도구</a>
       <a href="#advisor" id="menu-advisor" hidden>도우미</a>
     </nav>
     <div class="account" id="account" hidden>
@@ -46,7 +46,7 @@
 <main class="page">
   <p class="note error" role="alert" id="boot-note"></p>
   <!-- 서버가 답하기 전까지 보이는 문구 -->
-  <p class="loading" id="loading">불러오는 중입니다.</p>
+  <div class="loading" id="loading" role="status"><span class="visually-hidden">불러오는 중입니다.</span><div class="loading-pane"><span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span></div></div>
 
   <!-- 로그인 입구. 로그인하지 않은 사람에게는 이 화면만 보인다 -->
   <section class="gate" id="login" hidden>
@@ -66,8 +66,8 @@
       <p class="note" role="status" id="gate-note"></p>
       <div class="tabs" role="tablist" aria-label="로그인과 회원가입">
         <button role="tab" id="gate-signin" aria-controls="signin-panel" aria-selected="true" data-gate="signin">로그인</button>
-        <button role="tab" id="gate-signup" aria-controls="signup-panel" aria-selected="false" data-gate="signup">회원가입</button>
-        <button role="tab" id="gate-reset" aria-controls="reset-panel" aria-selected="false" data-gate="reset">비밀번호 찾기</button>
+        <button role="tab" id="gate-signup" tabindex="-1" aria-controls="signup-panel" aria-selected="false" data-gate="signup">회원가입</button>
+        <button role="tab" id="gate-reset" tabindex="-1" aria-controls="reset-panel" aria-selected="false" data-gate="reset">비밀번호 찾기</button>
       </div>
 
       <!-- 로그인: 아이디와 비밀번호, 또는 카카오 -->
@@ -80,7 +80,7 @@
         <button class="primary">로그인</button>
         <p class="note error" role="alert" id="signin-note"></p>
         <p class="or">또는</p>
-        <a class="button" id="login-button" href="/api/auth/login">로그인</a>
+        <a class="button" id="login-button" href="/api/auth/login">카카오 로그인</a>
         <p class="sub" id="login-text"></p>
         <p class="note error" role="status" id="login-note"></p>
       </form>
@@ -190,7 +190,7 @@
         <div class="pane-head"><h2 id="feed-title">최근 충전과 환불</h2><span class="sub">모든 사용자, 최근 20건</span></div>
         <table class="feed" aria-labelledby="feed-title">
           <thead><tr><th scope="col">시각</th><th scope="col">수량 (KRWS)</th><th scope="col">구분</th></tr></thead>
-          <tbody id="feed-rows"><tr><td colspan="3" class="empty">불러오는 중</td></tr></tbody>
+          <tbody id="feed-rows"><tr><td colspan="3" class="skeleton-cell"><span class="visually-hidden">불러오는 중</span><span class="skeleton"></span><span class="skeleton skeleton-short"></span></td></tr></tbody>
         </table>
       </section>
     </div>
@@ -281,8 +281,8 @@
         <h2 id="panel-title">원화로 KRWS 충전과 환불</h2>
         <div class="tabs" role="tablist" aria-label="충전 패널">
           <button role="tab" id="tab-charge" aria-controls="view-charge" aria-selected="true" data-tab="charge">충전</button>
-          <button role="tab" id="tab-refund" aria-controls="view-refund" aria-selected="false" data-tab="refund">환불</button>
-          <button role="tab" id="tab-history" aria-controls="view-history" aria-selected="false" data-tab="history">내역</button>
+          <button role="tab" id="tab-refund" tabindex="-1" aria-controls="view-refund" aria-selected="false" data-tab="refund">환불</button>
+          <button role="tab" id="tab-history" tabindex="-1" aria-controls="view-history" aria-selected="false" data-tab="history">내역</button>
         </div>
       </div>
 
@@ -338,7 +338,7 @@
       </div>
 
       <div class="view" id="view-history" role="tabpanel" aria-labelledby="tab-history" hidden>
-        <ul class="history" id="history"><li class="sub">불러오는 중</li></ul>
+        <ul class="history" id="history"><li class="skeleton-item"><span class="visually-hidden">불러오는 중</span><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-short"></span></li></ul>
         <button class="small" id="more" hidden>내역 더 보기</button>
       </div>
     </section>
