@@ -48,7 +48,7 @@ export async function askAdvisor(client, history, status) {
 
   const response = await client.beta.messages.create({
     model: MODEL,
-    max_tokens: 16000,
+    max_tokens: 1000, // 답은 10문장 안이라 1000토큰이면 충분하다. 사용료를 아끼려고 작게 둔다.
     output_config: { effort: 'medium' },
     // 안전 기준 때문에 답을 거절하면 같은 요청을 Anthropic 이 고른 다른 모델로 다시 돌린다.
     betas: ['server-side-fallback-2026-07-01'],
