@@ -7,7 +7,7 @@ const $ = selector => document.querySelector(selector);
 const color = name => getComputedStyle(document.documentElement).getPropertyValue('--color-' + name).trim();
 const views = [['supply', '누적 발행량'], ['daily', '일별 충전·환불'], ['limit', '한도 소진율']];
 const notes = {
-  daily: '하루(한국 시각 0시부터 24시) 동안 확인된 충전(빨강, 위)과 환불(파랑, 아래) 금액입니다. 최근 30일입니다. 시연용 스위치로 발행한 수량은 들어가지 않습니다.',
+  daily: '하루(한국 시각 0시부터 24시) 동안 확인된 충전(빨강, 위)과 환불(파랑, 아래) 금액입니다. 최근 30일입니다. 시연용 스위치로 발행한 수량과 시연용으로 쓴 수량은 들어가지 않습니다.',
   limit: '하루 발행 한도 1억 원 가운데 그날 충전으로 발행된 몫(%)입니다. 한도는 컨트랙트 기준으로 매일 오전 9시(한국 시각)에 새로 풀리고, 날짜는 그 기준(UTC 날짜)입니다. 가운데 점선이 한도 100%입니다. 시연용 스위치로 발행한 수량은 들어가지 않습니다.',
 };
 

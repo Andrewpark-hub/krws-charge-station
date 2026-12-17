@@ -51,7 +51,8 @@ export async function confirmToss(input, secret, fetchImpl) {
   return { outcome: 'pending' };
 }
 
-// 환불할 금액. 지금은 언제나 주문 금액 전액이고, 부분 환불을 넣으면 refund_amount 에 남은 만큼이 들어간다.
+// 환불할 금액. 환불을 시작할 때 주문에 적은 refund_amount(그 충전에서 쓰고 남은 금액)다.
+// 이 칸이 생기기 전에 환불을 시작한 주문은 비어 있어서 주문 금액 전액으로 본다.
 export const refundAmountOf = order => order.refund_amount ?? order.amount;
 
 // 취소가 끝났는지 본다. 전액 취소(CANCELED)거나, 부분 취소(PARTIAL_CANCELED)이고 취소 이력(cancels)의 합계가 환불 금액 이상이면 끝난 것이다.
@@ -79,10 +80,13 @@ export const stuckCodes = ['EXCEED_MAX_REFUND_DUE', 'NOT_CANCELABLE_PAYMENT', 'N
 export async function checkCancelable(order, secret, fetchImpl) {
   const current = await request(encodeURIComponent(order.payment_key), { method: 'GET' }, secret, fetchImpl);
   if (current.status !== 200) return { ok: false, unknown: true };
-  const { status, balanceAmount } = current.data;
+  const { status, balanceAmount, isPartialCancelable } = current.data;
   if (!['DONE', 'PARTIAL_CANCELED'].includes(status)) return { ok: false, reason: `토스 결제 상태가 ${status} 라서 취소할 수 없습니다.` };
   const amount = refundAmountOf(order);
   if (!(balanceAmount >= amount)) return { ok: false, reason: `토스 결제에서 취소할 수 있는 금액이 ${balanceAmount}원이라 ${amount}원을 취소할 수 없습니다.` };
+  // 쓰고 남은 만큼만 돌려주려면 부분 취소가 돼야 한다. isPartialCancelable 이 false 인 결제는 전액 취소만 된다.
+  // (https://docs.tosspayments.com/reference 의 Payment 객체, 2026-12-17 확인. 에스크로, 현금 카드 결제가 그렇다)
+  if (amount < order.amount && isPartialCancelable === false) return { ok: false, reason: '이 결제 수단은 일부만 취소할 수 없어서 쓰고 남은 금액을 자동으로 환불하지 못합니다.' };
   return { ok: true };
 }
 

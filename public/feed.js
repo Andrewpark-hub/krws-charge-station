@@ -19,14 +19,15 @@ function when(text) {
   return `${day.split('/').reverse().join('.')} ${kst(text, { hour: '2-digit', minute: '2-digit' })}`;
 }
 
-// 한 줄은 발행이나 소각 한 번이다. 충전이 끝나 발행된 줄은 빨강 +, 환불로 소각된 줄은 파랑 - 로 적는다.
+// 한 줄은 발행이나 소각 한 번이다. 충전이 끝나 발행된 줄은 빨강 +, 환불이나 시연 사용으로 소각된 줄은 파랑 - 로 적는다.
+const kinds = { issue: '충전', redeem: '환불', spend: '사용' };
 function row(change, fresh) {
   const up = change.amount > 0;
   const line = el('tr', { className: fresh ? 'new' : '' });
   line.append(
     el('td', { textContent: when(change.at) }),
     el('td', { textContent: (up ? '+' : '-') + num(Math.abs(change.amount)), className: up ? 'up' : 'down' }),
-    el('td', { textContent: up ? '충전' : '환불' }));
+    el('td', { textContent: kinds[change.kind] }));
   return line;
 }
 

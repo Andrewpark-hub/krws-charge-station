@@ -62,14 +62,45 @@ const tables = [
     until timestamptz NOT NULL
   )`,
   // 환불 금액, 환불을 요청한 시각(소각을 보낼 때), 환불이 끝난 시각(결제 취소를 확인했을 때).
-  // 환불 금액은 지금은 언제나 주문 금액이다. 부분 환불을 넣으면 남은 KRWS 만큼만 적는다.
+  // 환불 금액은 그 충전에서 쓰고 남은 KRWS 다. 하나도 안 썼으면 주문 금액과 같다.
   `ALTER TABLE krws_orders
     ADD COLUMN IF NOT EXISTS refund_amount integer,
     ADD COLUMN IF NOT EXISTS refund_requested_at timestamptz,
     ADD COLUMN IF NOT EXISTS refunded_at timestamptz`,
   // 환불을 요청할 때 고른 사유. 고르지 않아도 환불되므로 비어 있을 수 있다.
   'ALTER TABLE krws_orders ADD COLUMN IF NOT EXISTS refund_reason text',
+  // 시연용 "가맹점에서 쓰기" 장부. 쓴 금액을 어느 충전에서 뺐는지 충전마다 한 줄씩 적는다.
+  // 한 번에 15,000 을 썼는데 오래된 충전에 10,000 만 남아 있었으면, 그 충전 10,000 한 줄과 다음 충전 5,000 한 줄이 된다.
+  // 두 줄은 id(사용 번호)와 tx(소각 트랜잭션)가 같다.
+  // block 은 그 트랜잭션이 들어간 블록이고, 비어 있으면 아직 확인 전이다. raw 는 주문의 redeem_raw 처럼 서명한 원문이다.
+  `CREATE TABLE IF NOT EXISTS krws_spends (
+    id text NOT NULL,
+    order_id text NOT NULL REFERENCES krws_orders (order_id),
+    kakao_id text NOT NULL,
+    amount integer NOT NULL CHECK (amount > 0),
+    tx text NOT NULL,
+    raw text,
+    block integer,
+    at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (id, order_id)
+  )`,
 ];
+
+// 주문을 읽을 때 같이 붙이는 칸. spent 는 그 충전에서 쓴 금액의 합계다(확인 전인 것도 센다).
+// 충전 한 건에 남은 금액은 amount - spent 이고, 환불하면 이만큼만 돌려준다.
+const SPENT = '(SELECT COALESCE(sum(amount), 0)::int FROM krws_spends WHERE krws_spends.order_id = krws_orders.order_id) AS spent';
+
+// 쓸 금액을 오래된 충전부터 나눠 뺀다(FIFO). lefts 는 [{ order_id, left }] 이고 오래된 충전이 앞에 있다.
+// 예: 남은 금액이 10,000, 30,000 인 두 충전에서 15,000 을 쓰면 [10,000, 5,000] 으로 나뉜다.
+export function split(lefts, amount) {
+  const parts = [];
+  for (const { order_id, left } of lefts) {
+    const take = Math.min(left, amount);
+    if (take > 0) parts.push({ order_id, amount: take });
+    amount -= take;
+  }
+  return parts;
+}
 
 // 정산이 아직 안 끝난 주문 상태. 결제는 됐는데 발행을 기다리거나, KRWS 를 갖고 있거나(환불 안 함),
 // 환불이나 결제 취소가 진행 중인 것이다. created(결제 전), rejected, canceled, refunded 는 돈이 남아 있지 않다.
@@ -83,8 +114,9 @@ const STUCK_AFTER_BURN = ['burned', 'refund_stuck'];
 export const REFUND_REASONS = ['단순 변심', '금액을 잘못 골랐어요', '발행이 늦거나 잘못됐어요', '기타'];
 
 // 내역 탭의 상태 필터. 이름은 화면과 주소(?status=)에서 같이 쓴다.
-// 지금 쓰는 환불정책 버전. public/refund.html 의 "버전 v1" 과 같이 올린다.
-export const POLICY_VERSION = 'refund-v1';
+// 지금 쓰는 환불정책 버전. public/refund.html 의 "버전 v2" 와 같이 올린다.
+// v2 (2026-12-17): 충전에서 쓰고 남은 만큼만 환불한다.
+export const POLICY_VERSION = 'refund-v2';
 
 export const filters = {
   done: ['issued'],
@@ -121,24 +153,26 @@ export function openOrders(db) {
     async recentCount(kakaoId) {
       return (await one("SELECT count(*)::int AS n FROM krws_orders WHERE kakao_id = $1 AND created_at > now() - interval '1 minute'", [kakaoId])).n;
     },
-    find: orderId => oneOrder('SELECT * FROM krws_orders WHERE order_id = $1', [String(orderId)]),
+    find: orderId => oneOrder(`SELECT *, ${SPENT} FROM krws_orders WHERE order_id = $1`, [String(orderId)]),
     // 토스 웹훅은 paymentKey 만 알려 줘서 그 키로 주문을 찾는다.
-    findByPaymentKey: paymentKey => oneOrder('SELECT * FROM krws_orders WHERE payment_key = $1', [String(paymentKey)]),
+    findByPaymentKey: paymentKey => oneOrder(`SELECT *, ${SPENT} FROM krws_orders WHERE payment_key = $1`, [String(paymentKey)]),
     // 내 주문 가운데 결제까지 간 것만 최근 순으로 보여 준다. group 은 내역 탭의 필터(filters 의 이름), offset 은 건너뛸 개수다.
     // 한 건 더 읽어서 다음 쪽이 있는지 알려 준다.
     async list(kakaoId, mode, { group, offset = 0, limit = 30 } = {}) {
       const states = filters[group];
       const rows = (await db.query(
-        `SELECT * FROM krws_orders WHERE kakao_id = $1 AND mode = $2 AND status <> 'created'${states ? ' AND status = ANY($5)' : ''}
+        `SELECT *, ${SPENT} FROM krws_orders WHERE kakao_id = $1 AND mode = $2 AND status <> 'created'${states ? ' AND status = ANY($5)' : ''}
          ORDER BY created_at DESC, order_id LIMIT $3 OFFSET $4`,
         [kakaoId, mode, limit + 1, offset, ...(states ? [states] : [])])).rows;
       return { orders: rows.slice(0, limit).map(withDeadline), more: rows.length > limit };
     },
-    // 내 누적 충전(발행까지 간 주문)과 환불한 금액. 환불하지 않은 보유분은 unsettled 로 따로 구한다.
+    // 내 누적 충전(발행까지 간 주문), 쓴 금액, 환불받은 금액. 환불하지 않은 보유분은 unsettled 로 따로 구한다.
+    // 환불받은 금액은 쓰고 남은 만큼이라 주문 금액보다 적을 수 있다. refund_amount 칸이 생기기 전의 환불은 주문 금액 전액이다.
     totals: (kakaoId, mode) => one(
       `SELECT COALESCE(sum(amount) FILTER (WHERE status = ANY($3)), 0)::int AS charged,
-              COALESCE(sum(amount) FILTER (WHERE status = 'refunded'), 0)::int AS refunded
-       FROM krws_orders WHERE kakao_id = $1 AND mode = $2`, [kakaoId, mode, ['issued', 'redeeming', 'burned', 'refunded']]),
+              COALESCE(sum(spent), 0)::int AS spent,
+              COALESCE(sum(COALESCE(refund_amount, amount)) FILTER (WHERE status = 'refunded'), 0)::int AS refunded
+       FROM (SELECT *, ${SPENT} FROM krws_orders WHERE kakao_id = $1 AND mode = $2) AS mine`, [kakaoId, mode, ['issued', 'redeeming', 'burned', 'refunded']]),
     // 상태가 from 인 주문만 고치고, 고친 주문을 돌려준다.
     // 다른 요청이 먼저 상태를 바꿨으면 아무것도 고치지 않고 undefined 를 돌려준다.
     // hash 를 주면 주문에 적힌 발행이나 소각 트랜잭션이 그 해시일 때만 고친다.
@@ -146,7 +180,7 @@ export function openOrders(db) {
       const names = Object.keys(fields);
       const sets = names.map((name, i) => `${name} = $${i + 3}`).join(', ');
       const same = hash ? ` AND $${names.length + 3} IN (issue_tx, redeem_tx)` : '';
-      return oneOrder(`UPDATE krws_orders SET ${sets} WHERE order_id = $1 AND status = $2${same} RETURNING *`,
+      return oneOrder(`UPDATE krws_orders SET ${sets} WHERE order_id = $1 AND status = $2${same} RETURNING *, ${SPENT}`,
         [orderId, from, ...Object.values(fields), ...(hash ? [hash] : [])]);
     },
     // 이 주문의 발행(issue)이나 소각(redeem) 트랜잭션을 맡는다.
@@ -184,25 +218,32 @@ export function openOrders(db) {
     // 모든 사람의 주문을 보지만 누구의 주문인지와 주문번호는 꺼내지 않는다.
     // 기록이 쌓여도 응답이 커지지 않게 changes 는 가장 최근 limit 건만 준다. 대신 전체 합계(issued, burned)를 따로 센다.
     async activity(mode, limit = 200) {
-      // 발행이 확인된 주문은 그 시각에 +금액, 소각이 확인된 주문은 -금액. 시각 칸이 비어 있는 예전 주문은 주문 시각으로 대신한다.
+      // 발행이 확인된 주문은 그 시각에 +금액, 소각이 확인된 주문은 -환불 금액. 시각 칸이 비어 있는 예전 주문은 주문 시각으로 대신한다.
+      // 시연용으로 쓴 KRWS 도 소각이라 -금액으로 넣는다. 충전 여러 건에 걸친 사용은 한 줄로 합친다. kind 는 화면이 충전, 환불, 사용을 구분하는 데 쓴다.
       // 최근 것부터 limit 건을 가져온 뒤 오래된 것부터 놓는다. 같은 시각이면 발행(+)이 소각(-)보다 앞이다.
       const changes = (await db.query(
-        `SELECT at, amount FROM (
-           SELECT COALESCE(issued_at, created_at) AS at, amount FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
+        `SELECT at, amount, kind FROM (
+           SELECT COALESCE(issued_at, created_at) AS at, amount, 'issue' AS kind FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
            UNION ALL
-           SELECT COALESCE(burned_at, created_at), -amount FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL
+           SELECT COALESCE(burned_at, created_at), -COALESCE(refund_amount, amount), 'redeem' FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL
+           UNION ALL
+           SELECT min(s.at), -sum(s.amount)::int, 'spend' FROM krws_spends s JOIN krws_orders o USING (order_id)
+             WHERE o.mode = $1 AND s.block IS NOT NULL GROUP BY s.id
          ) AS all_changes ORDER BY at DESC, amount ASC LIMIT $2`, [mode, limit])).rows.reverse();
-      // 전체 기간의 발행과 소각 합계(원 단위, 주문 기준)
+      // 전체 기간의 발행과 소각 합계(원 단위, 주문 기준). 소각에는 환불로 태운 것과 시연용으로 쓴 것이 같이 들어간다.
       const sums = await one(
         `SELECT COALESCE(sum(amount) FILTER (WHERE issue_block IS NOT NULL), 0)::int AS issued,
-                COALESCE(sum(amount) FILTER (WHERE redeem_block IS NOT NULL), 0)::int AS burned
+                COALESCE(sum(COALESCE(refund_amount, amount)) FILTER (WHERE redeem_block IS NOT NULL), 0)::int AS burned
          FROM krws_orders WHERE mode = $1`, [mode]);
+      const spent = await one(
+        `SELECT COALESCE(sum(s.amount), 0)::int AS total FROM krws_spends s JOIN krws_orders o USING (order_id)
+         WHERE o.mode = $1 AND s.block IS NOT NULL`, [mode]);
       // 최근 10건에서 결제 승인부터 발행 확인까지 걸린 시간의 평균(초)
       const arrival = await one(
         `SELECT round(avg(seconds))::int AS seconds, count(*)::int AS count FROM (
            SELECT extract(epoch FROM issued_at - paid_at) AS seconds FROM krws_orders
            WHERE mode = $1 AND paid_at IS NOT NULL AND issued_at IS NOT NULL ORDER BY issued_at DESC LIMIT 10) AS last`, [mode]);
-      return { changes, arrival, issued: sums.issued, burned: sums.burned };
+      return { changes, arrival, issued: sums.issued, burned: sums.burned + spent.total };
     },
     // 하루(zone 시간대 기준)마다 확인된 충전(발행)과 환불(소각) 금액. 최근 days 일, 오래된 날부터.
     async daily(mode, zone = 'Asia/Seoul', days = 30) {
@@ -211,15 +252,54 @@ export function openOrders(db) {
            SELECT to_char(COALESCE(issued_at, created_at) AT TIME ZONE $3, 'YYYY-MM-DD') AS day, amount AS issued, 0 AS burned
              FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
            UNION ALL
-           SELECT to_char(COALESCE(burned_at, created_at) AT TIME ZONE $3, 'YYYY-MM-DD'), 0, amount
+           SELECT to_char(COALESCE(burned_at, created_at) AT TIME ZONE $3, 'YYYY-MM-DD'), 0, COALESCE(refund_amount, amount)
              FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL) AS moves
          WHERE day >= to_char(now() AT TIME ZONE $3 - make_interval(days => $2), 'YYYY-MM-DD')
          GROUP BY day ORDER BY day`, [mode, days - 1, zone])).rows.map(row => ({ day: row.day, issued: Number(row.issued), burned: Number(row.burned) }));
     },
-    // 이 사람의 정산이 안 끝난 주문 수와 금액 합계
+    // 이 사람의 정산이 안 끝난 주문 수와 금액 합계. 금액은 쓰고 남은 것만 세고, 다 쓴 충전은 돌려줄 것이 없어서 건수에서도 뺀다.
     unsettled: (kakaoId, mode) => one(
-      `SELECT count(*)::int AS count, COALESCE(sum(amount), 0)::int AS amount FROM krws_orders
-       WHERE kakao_id = $1 AND mode = $2 AND status IN ${UNSETTLED}`, [kakaoId, mode]),
+      `SELECT count(*)::int AS count, COALESCE(sum(amount - spent), 0)::int AS amount
+       FROM (SELECT amount, ${SPENT} FROM krws_orders WHERE kakao_id = $1 AND mode = $2 AND status IN ${UNSETTLED}) AS mine
+       WHERE amount > spent`, [kakaoId, mode]),
+    // 여기부터 시연용 사용 장부(krws_spends).
+    // 내가 쓸 수 있는 충전(환불하지 않은 것)과 충전마다 남은 금액. 발행이 먼저 끝난 충전이 앞이다. 다 쓴 충전은 뺀다.
+    async spendable(kakaoId, mode) {
+      const rows = (await db.query(
+        `SELECT order_id, amount, ${SPENT} FROM krws_orders WHERE kakao_id = $1 AND mode = $2 AND status = 'issued'
+         ORDER BY COALESCE(issued_at, created_at), order_id`, [kakaoId, mode])).rows;
+      return rows.map(row => ({ order_id: row.order_id, left: row.amount - row.spent })).filter(row => row.left > 0);
+    },
+    // 이 충전에서 쓴 금액의 합계
+    async spentOf(orderId) {
+      return (await one('SELECT COALESCE(sum(amount), 0)::int AS spent FROM krws_spends WHERE order_id = $1', [orderId])).spent;
+    },
+    // 쓴 것 한 건을 적는다. parts 는 split 이 나눠 준 [{ order_id, amount }] 이다.
+    // 줄이 여러 개여도 INSERT 한 번이라 일부만 적히는 일이 없다.
+    addSpend(id, kakaoId, tx, parts) {
+      const rows = parts.map((_, i) => `($1, $2, $3, $4, $${i * 2 + 5}, $${i * 2 + 6})`).join(', ');
+      return db.query(`INSERT INTO krws_spends (id, kakao_id, tx, raw, order_id, amount) VALUES ${rows}`,
+        [id, kakaoId, tx.hash, tx.raw, ...parts.flatMap(part => [part.order_id, part.amount])]);
+    },
+    // 사용 번호로 한 건을 찾는다. 충전 여러 건에 걸쳐 여러 줄이어도 금액을 더해서 한 건으로 돌려준다.
+    findSpend: id => one(
+      `SELECT id, min(kakao_id) AS kakao_id, sum(amount)::int AS amount, min(tx) AS tx, min(raw) AS raw, min(block) AS block, min(at) AS at
+       FROM krws_spends WHERE id = $1 GROUP BY id`, [id]),
+    // 내가 쓴 내역. 최근 것부터 limit 건
+    async spends(kakaoId, mode, limit = 20) {
+      return (await db.query(
+        `SELECT s.id, sum(s.amount)::int AS amount, min(s.tx) AS tx, min(s.block) AS block, min(s.at) AS at
+         FROM krws_spends s JOIN krws_orders o USING (order_id) WHERE s.kakao_id = $1 AND o.mode = $2
+         GROUP BY s.id ORDER BY min(s.at) DESC LIMIT $3`, [kakaoId, mode, limit])).rows;
+    },
+    // 이 충전에서 뺀 사용 가운데 소각이 아직 블록 확인 전인 것들
+    async waitingSpends(orderId) {
+      return (await db.query('SELECT id, amount, tx, raw FROM krws_spends WHERE order_id = $1 AND block IS NULL', [orderId])).rows;
+    },
+    // 소각이 블록에 들어간 것을 확인했다. 블록 번호를 적고 원문은 지운다.
+    confirmSpend: (id, block) => db.query('UPDATE krws_spends SET block = $2, raw = NULL WHERE id = $1 AND block IS NULL', [id, block]),
+    // 소각이 블록에 못 들어갔다. KRWS 는 지갑에 그대로 있으니 장부에서 지운다. 확인이 끝난 것은 지우지 않는다.
+    dropSpend: id => db.query('DELETE FROM krws_spends WHERE id = $1 AND block IS NULL', [id]),
     // 이 사람이 오늘(한국 시간 0시부터) 충전한 금액 합계. 결제까지 간 주문만 세고, 환불한 것도 오늘 충전한 것으로 센다.
     async todayTotal(kakaoId, mode) {
       const row = await one(
@@ -233,12 +313,18 @@ export function openOrders(db) {
     // 10분 넘게 redeeming 인 주문 수. 주문번호는 앞 8글자만 꺼내고 주문한 사람은 꺼내지 않는다.
     async reconcile(mode) {
       // redeeming 은 소각을 보냈지만 확인 전이라 지갑에 KRWS 가 아직 남아 있을 수 있어서 따로 센다.
+      // 시연용으로 쓴 KRWS 는 이미 태워서 지갑에 없으므로 주문 금액에서 뺀다(amount - spent).
       const held = await one(
-        `SELECT COALESCE(sum(amount) FILTER (WHERE status = 'issued'), 0)::int AS total,
-                COALESCE(sum(amount) FILTER (WHERE status = 'redeeming'), 0)::int AS redeeming
-         FROM krws_orders WHERE mode = $1`, [mode]);
+        `SELECT COALESCE(sum(amount - spent) FILTER (WHERE status = 'issued'), 0)::int AS total,
+                COALESCE(sum(amount - spent) FILTER (WHERE status = 'redeeming'), 0)::int AS redeeming
+         FROM (SELECT status, amount, ${SPENT} FROM krws_orders WHERE mode = $1) AS all_orders`, [mode]);
+      // 쓴 금액 합계(spent)와, 그 가운데 소각이 아직 블록 확인 전인 금액(spending). 확인 전인 만큼은 지갑에 아직 남아 있을 수 있다.
+      const spends = await one(
+        `SELECT COALESCE(sum(s.amount), 0)::int AS spent, COALESCE(sum(s.amount) FILTER (WHERE s.block IS NULL), 0)::int AS spending
+         FROM krws_spends s JOIN krws_orders o USING (order_id) WHERE o.mode = $1`, [mode]);
+      // 돌려줘야 하는 돈은 환불 금액이다. 쓰고 남은 만큼만 환불하므로 주문 금액보다 적을 수 있다.
       const burned = (await db.query(
-        'SELECT substr(order_id, 6, 8) AS short, amount FROM krws_orders WHERE mode = $1 AND status = ANY($2) ORDER BY created_at DESC', [mode, STUCK_AFTER_BURN])).rows;
+        'SELECT substr(order_id, 6, 8) AS short, COALESCE(refund_amount, amount) AS amount FROM krws_orders WHERE mode = $1 AND status = ANY($2) ORDER BY created_at DESC', [mode, STUCK_AFTER_BURN])).rows;
       // 소각을 요청한 시각은 krws_sent 에 있다. 없으면 주문 시각으로 대신한다.
       const slow = await one(
         `SELECT count(*)::int AS n FROM krws_orders o LEFT JOIN krws_sent s ON s.order_id = o.order_id AND s.kind = 'redeem'
@@ -246,6 +332,8 @@ export function openOrders(db) {
       return {
         held: held.total,
         redeeming: held.redeeming,
+        spent: spends.spent,
+        spending: spends.spending,
         burnedOnly: { count: burned.length, amount: burned.reduce((sum, row) => sum + row.amount, 0), ids: burned.slice(0, 5).map(row => row.short) },
         slowRedeeming: slow.n,
       };
@@ -258,6 +346,7 @@ export function openOrders(db) {
     // 도우미 질문 횟수 기록은 지운다.
     async forget(kakaoId) {
       await db.query("UPDATE krws_orders SET kakao_id = 'left' WHERE kakao_id = $1", [kakaoId]);
+      await db.query("UPDATE krws_spends SET kakao_id = 'left' WHERE kakao_id = $1", [kakaoId]);
       await db.query('DELETE FROM krws_questions WHERE kakao_id = $1', [kakaoId]);
     },
     // 최근 24시간 동안 이 사람이 한 질문 수(mine)와 모든 사람의 질문 수(total)

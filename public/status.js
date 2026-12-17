@@ -57,10 +57,11 @@ function draw(ops) {
   $('#wallet-krws').textContent = num(check.wallet) + ' KRWS';
   $('#held').textContent = num(check.held) + ' 원';
   $('#redeeming-sum').textContent = num(check.redeeming) + ' 원';
+  $('#spent-sum').textContent = num(check.spent) + ' KRWS' + (check.spending ? ` (블록 확인 전 ${num(check.spending)})` : '');
   $('#stuck').textContent = lost.count ? `${num(lost.count)}건, ${num(lost.amount)} 원 (${lost.ids.join(', ')})` : '0건';
   $('#slow').textContent = num(check.slowRedeeming) + '건';
   const warnings = [];
-  const expected = check.held + check.redeeming; // 환불 중인 주문은 아직 지갑에 남아 있을 수 있다
+  const expected = check.held + check.redeeming + check.spending; // 환불 중인 주문과 블록 확인 전인 사용은 아직 지갑에 남아 있을 수 있다
   if (check.wallet !== expected) warnings.push(`지갑 잔액 ${num(check.wallet)} KRWS 가 환불 안 한 주문과 환불 중인 주문의 합계 ${num(expected)} 원과 다릅니다.`);
   if (lost.count) warnings.push('소각은 됐지만 돈이 나가지 않은 주문이 있습니다.');
   if (check.slowRedeeming) warnings.push('10분 넘게 환불 중인 주문이 있습니다.');

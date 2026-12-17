@@ -81,7 +81,7 @@ test('최근 충전과 환불: 시각과 금액만 보여 주고, 발행과 소�
   const after = (await other('/api/activity')).data;
   assert.deepEqual(after.supply.map(point => [point.amount, point.total]), [[10000, 10000], [30000, 40000]]);
   // 주문번호나 주문한 사람은 들어 있지 않다
-  assert.deepEqual(Object.keys(after.supply[0]).sort(), ['amount', 'at', 'total']);
+  assert.deepEqual(Object.keys(after.supply[0]).sort(), ['amount', 'at', 'kind', 'total']);
   assert.equal(after.arrival.count, 2);
   assert.ok(after.arrival.seconds >= 0 && after.arrival.seconds < 10);
 

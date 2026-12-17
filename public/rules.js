@@ -82,3 +82,23 @@ export function refundStepStates(order, active = false) {
     return { name, state, word };
   });
 }
+
+// 여기부터 시연용 사용과, 쓰고 남은 만큼만 돌려주는 환불에 쓰는 규칙.
+const won = value => Number(value).toLocaleString('ko-KR');
+// 충전 한 건에서 쓰고 남은 금액. spent 는 서버가 주문에 붙여 준 값으로, 그 충전에서 쓴 금액이다.
+export const leftOf = order => order.amount - (order.spent || 0);
+// 환불 확인 칸에 보여 주는 문구. 금액은 화면에서 입력받지 않고, 서버가 같은 식으로 다시 세어 그만큼만 환불한다.
+export const refundText = order => `환불될 금액 ${won(leftOf(order))}원 (충전 ${won(order.amount)}원 중 사용 ${won(order.spent || 0)}원 제외)`;
+// 주문 줄에 붙이는 사용 안내. 쓴 적이 없는 충전이면 빈 글자다.
+export function spentText(order) {
+  if (!order.spent) return '';
+  if (order.status === 'issued') return `시연 사용 ${won(order.spent)} KRWS, 남은 ${won(leftOf(order))} KRWS`;
+  if (order.status === 'refunded') return `시연 사용 ${won(order.spent)} KRWS를 빼고 ${won(order.refund_amount ?? leftOf(order))}원 환불`;
+  return `시연 사용 ${won(order.spent)} KRWS`;
+}
+// 사용 탭에 입력한 금액이 맞는지 본다. 맞으면 빈 글자, 아니면 안내 문구를 돌려준다. 서버도 같은 것을 다시 확인한다.
+export function spendProblem(amount, left, unit = 1000) {
+  if (!Number.isInteger(amount) || amount < unit || amount % unit !== 0) return `${won(unit)} KRWS 단위로 입력하세요.`;
+  if (amount > left) return `남은 KRWS는 ${won(left)}개예요. 그보다 많이 쓸 수 없어요.`;
+  return '';
+}

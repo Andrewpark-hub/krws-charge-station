@@ -1,5 +1,6 @@
 // 테스트 준비물. 인터넷과 Sepolia 없이 돌도록 anvil 과 메모리 DB(PGlite), 가짜 토스 서버를 쓴다.
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { ethers } from 'ethers';
@@ -99,6 +100,17 @@ export async function refund(api, orderId) {
   const replies = await follow(api, '/api/refund', { orderId }, refunding);
   return { replies, last: replies.at(-1), order: replies.at(-1).data.order };
 }
+// 시연용으로 KRWS 를 쓴다. 화면이 하는 것처럼 사용 번호를 하나 만들고, 블록 확인이 끝날 때까지(202 인 동안) 같은 요청을 다시 보낸다.
+export const newSpendId = () => 'spend_' + randomBytes(12).toString('hex');
+export async function spend(api, amount, spendId = newSpendId()) {
+  const replies = [];
+  for (let round = 0; round < 200; round++) {
+    replies.push(await api('/api/spend', { spendId, amount }));
+    if (replies.at(-1).status !== 202) break;
+    await sleep(10);
+  }
+  return { spendId, replies, last: replies.at(-1), spend: replies.at(-1).data.spend };
+}
 // 화면이 하는 것처럼, 트랜잭션이 블록에 들어갈 때까지 /api/tx 에 다시 묻고 마지막 답을 돌려준다.
 export async function waitTx(api, hash) {
   let tx = (await api('/api/tx/' + hash)).data;
@@ -124,16 +136,19 @@ export async function flip(api, name) {
 //   onCancel     취소 요청이 온 순간에 부르는 함수
 //   cancelBodies 취소 요청에 실려 온 내용(cancelReason, cancelAmount)
 //   lookups      결제 조회(GET) 횟수
+//   cancelKeys   취소 요청마다 실려 온 멱등키(Idempotency-Key)
 // 이미 취소된 결제를 또 취소하면 진짜 토스처럼 400 ALREADY_CANCELED_PAYMENT 를 준다.
+// 한 번 처리한 멱등키(handled)로 취소가 또 오면 다시 처리하지 않는다. 진짜 토스도 같은 멱등키의 요청은 실제로 처리하지 않고 첫 응답과 같은 응답을 준다.
+//   (https://docs.tosspayments.com/reference/using-api/authorization 의 멱등키 헤더, 2026-12-17 확인)
 export function fakeToss() {
-  const toss = { calls: [], payments: new Map(), approve: amount => amount, cancelFails: 0, cancelError: null, onCancel: async () => {}, cancelBodies: [], lookups: 0 };
+  const toss = { calls: [], payments: new Map(), approve: amount => amount, cancelFails: 0, cancelError: null, onCancel: async () => {}, cancelBodies: [], cancelKeys: [], handled: new Set(), lookups: 0 };
   toss.fetch = async (url, options) => {
     const path = url.replace('https://api.tosspayments.com/v1/payments/', '');
     if (path === 'confirm') {
       const input = JSON.parse(options.body);
       toss.calls.push('confirm');
       const totalAmount = toss.approve(input.amount);
-      const payment = { orderId: input.orderId, paymentKey: input.paymentKey, totalAmount, balanceAmount: totalAmount, currency: 'KRW', status: 'DONE', cancels: null };
+      const payment = { orderId: input.orderId, paymentKey: input.paymentKey, totalAmount, balanceAmount: totalAmount, currency: 'KRW', status: 'DONE', cancels: null, isPartialCancelable: true };
       toss.payments.set(input.paymentKey, payment);
       return Response.json(payment);
     }
@@ -143,9 +158,13 @@ export function fakeToss() {
       toss.calls.push('cancel');
       const body = JSON.parse(options.body);
       toss.cancelBodies.push(body);
+      const key = options.headers['Idempotency-Key'];
+      toss.cancelKeys.push(key);
       if (toss.cancelFails-- > 0) throw new Error('응답이 끊김');
       if (toss.cancelError) return Response.json({ code: toss.cancelError.code }, { status: toss.cancelError.status });
       if (payment.status === 'CANCELED') return Response.json({ code: 'ALREADY_CANCELED_PAYMENT' }, { status: 400 });
+      if (toss.handled.has(key)) return Response.json(payment);
+      toss.handled.add(key);
       await toss.onCancel();
       const amount = body.cancelAmount ?? payment.balanceAmount;
       payment.balanceAmount -= amount;

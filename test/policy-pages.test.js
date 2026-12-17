@@ -32,7 +32,7 @@ test('모든 html 에 푸터 링크 네 개와 사업자 정보 줄이 있다', 
 test('환불정책에는 시행일과 버전이, 약관에는 버전과 시행일이 적혀 있다', () => {
   const refund = readFileSync(new URL('refund.html', publicDir), 'utf8');
   const terms = readFileSync(new URL('terms.html', publicDir), 'utf8');
-  assert.match(refund, /v1 · 시행일 2026년 12월 17일/);
+  assert.match(refund, /버전 v2 · 시행일 2026년 12월 17일/);
   assert.match(terms, /버전 v2 · 시행일 2026년 12월 17일/);
   assert.ok(terms.includes('href="/refund.html"'));
 });

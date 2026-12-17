@@ -24,6 +24,7 @@ export function setupHistory(drawItem) {
   function drawMine(mine) {
     $('#mine').hidden = false;
     $('#mine-charged').textContent = num(mine.charged) + ' 원';
+    $('#mine-spent').textContent = num(mine.spent) + ' KRWS';
     $('#mine-refunded').textContent = num(mine.refunded) + ' 원';
     $('#mine-held').textContent = `${num(mine.unsettled.amount)} KRWS (${mine.unsettled.count}건)`;
   }
