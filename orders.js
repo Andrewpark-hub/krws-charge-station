@@ -90,17 +90,17 @@ export function openOrders(db) {
            WHERE mode = $1 AND paid_at IS NOT NULL AND issued_at IS NOT NULL ORDER BY issued_at DESC LIMIT 10) AS last`, [mode]);
       return { changes, arrival };
     },
-    // 하루(UTC, 컨트랙트의 발행 한도와 같은 기준)마다 확인된 충전(발행)과 환불(소각) 금액. 최근 days 일, 오래된 날부터.
-    async daily(mode, days = 30) {
+    // 하루(zone 시간대 기준)마다 확인된 충전(발행)과 환불(소각) 금액. 최근 days 일, 오래된 날부터.
+    async daily(mode, zone = 'Asia/Seoul', days = 30) {
       return (await db.query(
         `SELECT day, sum(issued)::bigint AS issued, sum(burned)::bigint AS burned FROM (
-           SELECT to_char(COALESCE(issued_at, created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, amount AS issued, 0 AS burned
+           SELECT to_char(COALESCE(issued_at, created_at) AT TIME ZONE $3, 'YYYY-MM-DD') AS day, amount AS issued, 0 AS burned
              FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
            UNION ALL
-           SELECT to_char(COALESCE(burned_at, created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD'), 0, amount
+           SELECT to_char(COALESCE(burned_at, created_at) AT TIME ZONE $3, 'YYYY-MM-DD'), 0, amount
              FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL) AS moves
-         WHERE day >= to_char(now() AT TIME ZONE 'UTC' - make_interval(days => $2), 'YYYY-MM-DD')
-         GROUP BY day ORDER BY day`, [mode, days - 1])).rows.map(row => ({ day: row.day, issued: Number(row.issued), burned: Number(row.burned) }));
+         WHERE day >= to_char(now() AT TIME ZONE $3 - make_interval(days => $2), 'YYYY-MM-DD')
+         GROUP BY day ORDER BY day`, [mode, days - 1, zone])).rows.map(row => ({ day: row.day, issued: Number(row.issued), burned: Number(row.burned) }));
     },
     // 이 사람의 정산이 안 끝난 주문 수와 금액 합계
     unsettled: (kakaoId, mode) => one(
