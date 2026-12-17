@@ -94,6 +94,14 @@ export function openOrders(db) {
     unsettled: (kakaoId, mode) => one(
       `SELECT count(*)::int AS count, COALESCE(sum(amount), 0)::int AS amount FROM krws_orders
        WHERE kakao_id = $1 AND mode = $2 AND status IN ${UNSETTLED}`, [kakaoId, mode]),
+    // 이 사람이 오늘(한국 시간 0시부터) 충전한 금액 합계. 결제까지 간 주문만 세고, 환불한 것도 오늘 충전한 것으로 센다.
+    async todayTotal(kakaoId, mode) {
+      const row = await one(
+        `SELECT COALESCE(sum(amount), 0)::int AS total FROM krws_orders
+         WHERE kakao_id = $1 AND mode = $2 AND status IN ${UNSETTLED.replace(')', ", 'refunded')")}
+         AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul'`, [kakaoId, mode]);
+      return row.total;
+    },
     // 탈퇴한 사람의 흔적을 지운다. 주문은 발행량 기록으로 남기되 회원 번호를 left 로 바꿔서 누구 것인지 알 수 없게 하고,
     // 도우미 질문 횟수 기록은 지운다.
     async forget(kakaoId) {

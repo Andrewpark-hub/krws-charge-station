@@ -287,9 +287,13 @@
       </div>
 
       <div class="view" id="view-charge" role="tabpanel" aria-labelledby="tab-charge">
-        <p class="field-label"><span id="amount-title">충전 금액</span> <span class="sub">1만, 3만, 5만 원 가운데 고릅니다</span></p>
+        <p class="field-label"><span id="amount-title">충전 금액</span> <span class="sub">버튼을 고르거나 직접 입력합니다</span></p>
         <output class="amount-box" id="amount-box" aria-labelledby="amount-title"><b id="amount-value">-</b><span>원</span></output>
         <div class="amounts" id="amounts" role="group" aria-labelledby="amount-title"></div>
+        <label class="custom" for="custom">직접 입력 (1,000원 단위, 1,000~100,000원)</label>
+        <input id="custom" type="number" inputmode="numeric" placeholder="예: 7000" aria-describedby="custom-note">
+        <p class="note-line" id="custom-note" role="status"></p>
+        <p class="sub" id="today" role="status"></p>
         <p class="receive" id="receive"></p>
 
         <p class="field-label">결제 수단</p>
