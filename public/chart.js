@@ -6,9 +6,10 @@
 //   시간대    https://tradingview.github.io/lightweight-charts/docs/time-zones
 import { get } from './api.js';
 import { show } from './ticker.js';
+import { loadCharts, setupViews } from './chart-views.js';
 
 const $ = selector => document.querySelector(selector);
-const Charts = window.LightweightCharts; // 라이브러리 파일을 못 받았으면 undefined 다
+let Charts; // 로그인한 뒤 setupChart 가 라이브러리를 받아 채운다. 못 받았으면 undefined 다
 const KST = 9 * 3600; // 차트는 시각을 UTC 로만 그린다. 한국 시각으로 보이게 9시간을 더해서 넘긴다
 // 색은 style.css 의 :root 에 정해 둔 값을 읽어서 쓴다
 const color = name => getComputedStyle(document.documentElement).getPropertyValue('--color-' + name).trim();
@@ -37,6 +38,7 @@ const bar = candle => ({ time: candle.time, value: candle.volume, color: color(c
 // 빈 차트를 새로 만든다. 고른 코인이나 봉 단위가 바뀔 때마다 지우고 다시 만든다.
 function makeChart() {
   clear('');
+  if (Charts === undefined) return clear('차트를 불러오는 중입니다.'); // 로그인 직후 라이브러리를 받는 동안
   if (!Charts) return clear('차트 라이브러리를 불러오지 못했습니다. 충전과 환불은 그대로 됩니다.');
   $('#chart').hidden = false;
   chart = Charts.createChart($('#chart'), {
@@ -197,7 +199,9 @@ function select(name) {
   draw();
 }
 
-export function setupChart() {
+export async function setupChart() {
+  Charts = await loadCharts();
+  setupViews(Charts);
   for (const coin of document.querySelectorAll('#coins .coin')) coin.onclick = () => select(coin.dataset.market);
   for (const button of document.querySelectorAll('#units button')) {
     button.onclick = () => {
