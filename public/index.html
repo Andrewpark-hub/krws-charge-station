@@ -66,8 +66,8 @@
       <p class="note" role="status" id="gate-note"></p>
       <div class="tabs" role="tablist" aria-label="로그인과 회원가입">
         <button role="tab" id="gate-signin" aria-controls="signin-panel" aria-selected="true" data-gate="signin">로그인</button>
-        <button role="tab" id="gate-signup" aria-controls="signup-panel" aria-selected="false" data-gate="signup">회원가입</button>
-        <button role="tab" id="gate-reset" aria-controls="reset-panel" aria-selected="false" data-gate="reset">비밀번호 찾기</button>
+        <button role="tab" id="gate-signup" tabindex="-1" aria-controls="signup-panel" aria-selected="false" data-gate="signup">회원가입</button>
+        <button role="tab" id="gate-reset" tabindex="-1" aria-controls="reset-panel" aria-selected="false" data-gate="reset">비밀번호 찾기</button>
       </div>
 
       <!-- 로그인: 아이디와 비밀번호, 또는 카카오 -->
@@ -80,7 +80,7 @@
         <button class="primary">로그인</button>
         <p class="note error" role="alert" id="signin-note"></p>
         <p class="or">또는</p>
-        <a class="button" id="login-button" href="/api/auth/login">로그인</a>
+        <a class="button" id="login-button" href="/api/auth/login">카카오 로그인</a>
         <p class="sub" id="login-text"></p>
         <p class="note error" role="status" id="login-note"></p>
       </form>
@@ -281,8 +281,8 @@
         <h2 id="panel-title">원화로 KRWS 충전과 환불</h2>
         <div class="tabs" role="tablist" aria-label="충전 패널">
           <button role="tab" id="tab-charge" aria-controls="view-charge" aria-selected="true" data-tab="charge">충전</button>
-          <button role="tab" id="tab-refund" aria-controls="view-refund" aria-selected="false" data-tab="refund">환불</button>
-          <button role="tab" id="tab-history" aria-controls="view-history" aria-selected="false" data-tab="history">내역</button>
+          <button role="tab" id="tab-refund" tabindex="-1" aria-controls="view-refund" aria-selected="false" data-tab="refund">환불</button>
+          <button role="tab" id="tab-history" tabindex="-1" aria-controls="view-history" aria-selected="false" data-tab="history">내역</button>
         </div>
       </div>
 
