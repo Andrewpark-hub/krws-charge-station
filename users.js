@@ -39,6 +39,26 @@ const leftTable = `CREATE TABLE IF NOT EXISTS krws_left (
   keep_until timestamptz NOT NULL DEFAULT now() + interval '5 years'
 )`;
 
+// 동의 기록. 누가 어느 약관 버전의 어떤 항목에 언제 동의했는지 한 줄씩 쌓는다. 회원으로 있는 동안에는 고치거나 지우지 않는다.
+// user_key 는 아이디 가입자면 회원 번호(u_...), 카카오로 들어온 사람이면 'kakao:' + 카카오 회원번호다.
+// 탈퇴를 마치면 개인정보 처리방침의 보관 기간에 맞춰 회원 정보와 같이 지운다(forgetConsents).
+const consentsTable = `CREATE TABLE IF NOT EXISTS krws_consents (
+  id serial PRIMARY KEY,
+  user_key text NOT NULL,
+  item text NOT NULL,
+  version text NOT NULL,
+  agreed boolean NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+)`;
+
+// 지금 이용약관 버전. public/terms.html 의 버전과 같아야 한다. 약관을 고치면 이 값을 올린다.
+// 저장된 버전이 이 값과 다르면 로그인한 뒤 동의를 다시 받고, 그 전까지는 충전만 막는다.
+export const TERMS_VERSION = 'v2';
+// 필수 동의 항목 네 가지: 만 14세 이상, 이용약관, 개인정보 수집과 이용, 나라 밖 보관. 선택 항목은 없다.
+export const CONSENT_ITEMS = ['age', 'terms', 'privacy', 'overseas'];
+// 동의 기록에 쓰는 사람 이름표. 모의 로그인은 모든 사람이 같은 사용자라서 기록하지 않는다(null).
+export const consentKey = id => id === 'mock' ? null : id.startsWith('u_') ? id : 'kakao:' + id;
+
 // 로그인 쿠키에 같이 넣는 세션 번호. 이 번호를 올리면 이전 번호가 적힌 쿠키는 모두 쓸 수 없게 된다.
 // 이미 만들어진 표에는 CREATE TABLE 이 다시 돌아도 칸이 늘지 않아서 따로 더한다.
 const sessionColumn = 'ALTER TABLE krws_users ADD COLUMN IF NOT EXISTS session_no integer NOT NULL DEFAULT 0';
@@ -55,6 +75,7 @@ export function openUsers(db) {
       await db.query(leftTable);
       await db.query(triesTable);
       await db.query(signupsTable);
+      await db.query(consentsTable);
     },
     // 새 회원을 넣는다. 이미 있는 아이디면 넣지 않고 undefined 를 돌려준다.
     add: user => one(
@@ -104,6 +125,21 @@ export function openUsers(db) {
     leftOf: userId => one('SELECT * FROM krws_left WHERE user_id = $1', [userId]),
     // 탈퇴를 마치면 신청 줄도 지운다
     unmarkLeft: userId => db.query('DELETE FROM krws_left WHERE user_id = $1', [userId]),
+    // 필수 네 항목에 지금 버전으로 동의했다고 적는다
+    agree: userKey => db.query(
+      'INSERT INTO krws_consents (user_key, item, version, agreed) SELECT $1, item, $3, true FROM unnest($2::text[]) AS item',
+      [userKey, CONSENT_ITEMS, TERMS_VERSION]),
+    // 지금 버전의 필수 항목 가운데 하나라도 동의 기록이 없으면 참
+    async needsConsent(userKey) {
+      if (!userKey) return false;
+      const row = await one('SELECT count(DISTINCT item)::int AS n FROM krws_consents WHERE user_key = $1 AND version = $2 AND agreed AND item = ANY($3)',
+        [userKey, TERMS_VERSION, CONSENT_ITEMS]);
+      return row.n < CONSENT_ITEMS.length;
+    },
+    // 마지막으로 동의한 줄(약관 버전과 때). 내 정보 화면에 보여 준다.
+    lastConsent: userKey => one('SELECT version, at FROM krws_consents WHERE user_key = $1 AND agreed ORDER BY id DESC LIMIT 1', [userKey]),
+    // 탈퇴를 마치면 동의 기록도 지운다
+    forgetConsents: userKey => db.query('DELETE FROM krws_consents WHERE user_key = $1', [userKey]),
     // 최근 한 시간 동안 가입한 사람 수. 한꺼번에 너무 많이 가입하는 것을 막는 데 쓴다.
     async recentCount() {
       return (await one("SELECT count(*)::int AS n FROM krws_users WHERE created_at > now() - interval '1 hour'")).n;

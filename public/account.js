@@ -13,13 +13,15 @@ async function init() {
   $('#my-via').textContent = { id: '아이디와 비밀번호', kakao: '카카오 로그인', mock: '모의 로그인' }[me.via];
   $('#my-nickname').textContent = me.nickname;
   $('#my-place').textContent = me.place;
-  $('#my-id-row').hidden = $('#my-created-row').hidden = $('#my-agreed-row').hidden = $('#nickname-section').hidden = $('#all-section').hidden = $('#password-section').hidden = $('#recovery-section').hidden = $('#leave-password-row').hidden = !byId;
+  $('#my-id-row').hidden = $('#my-created-row').hidden = $('#nickname-section').hidden = $('#all-section').hidden = $('#password-section').hidden = $('#recovery-section').hidden = $('#leave-password-row').hidden = !byId;
+  // 마지막으로 동의한 약관 버전과 때. 카카오로 들어온 사람도 보인다.
+  $('#my-agreed-row').hidden = !me.consent;
+  if (me.consent) $('#my-agreed').textContent = `${day(me.consent.at)} (이용약관 ${me.consent.version})`;
   // 모의 로그인은 모든 사람이 같은 사용자라서 탈퇴할 수 없다
   $('#leave-section').hidden = me.via === 'mock';
   if (byId) {
     $('#my-id').textContent = me.loginId;
     $('#my-created').textContent = day(me.createdAt);
-    $('#my-agreed').textContent = day(me.agreedAt);
     $('#my-text').textContent = '비밀번호와 복구 코드는 되찾을 수 없게 바꾼 값으로만 저장돼 있어서 여기에 보여 줄 수 없습니다.';
     $('#leave-password').required = true;
   } else {

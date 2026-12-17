@@ -3,7 +3,7 @@
 import express from 'express';
 import { randomBytes } from 'node:crypto';
 import { hashSecret, checkSecret, newRecoveryCode, plainCode } from './auth.js';
-import { LOCK_AFTER, SIGNUP_PER_IP } from './users.js';
+import { LOCK_AFTER, SIGNUP_PER_IP, CONSENT_ITEMS, consentKey } from './users.js';
 
 const idRule = /^[a-z0-9_]{4,20}$/;
 // 비밀번호는 10자에서 72자까지이고 영문과 숫자가 모두 들어 있어야 한다. 아이디와 같으면 안 된다.
@@ -40,7 +40,7 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
     const { password, agree } = req.body ?? {};
     const loginId = cleanId(req.body);
     const nickname = String(req.body?.nickname ?? '').trim();
-    if (!['age', 'terms', 'privacy', 'overseas'].every(name => agree?.[name] === true)) return stop(res, 400, messages.agree);
+    if (!CONSENT_ITEMS.every(name => agree?.[name] === true)) return stop(res, 400, messages.agree);
     if (!idRule.test(loginId)) return stop(res, 400, messages.id);
     if (!goodPassword(password, loginId)) return stop(res, 400, messages.password);
     if (nickname.length < 1 || nickname.length > 12) return stop(res, 400, messages.nickname);
@@ -57,6 +57,7 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
     // 두 사람이 같은 아이디로 동시에 가입하면 나중 사람은 여기서 걸린다
     if (!user) return stop(res, 409, messages.taken);
     await users.noteSignup(ip);
+    await users.agree(user.user_id); // 동의 기록 표에도 약관 버전과 같이 적는다
     signIn(res, { id: user.user_id, nickname, ver: user.session_no });
     // 복구 코드는 이때 한 번만 알려 준다. 서버에는 되찾을 수 없는 값으로만 남는다.
     res.status(201).json({ nickname, recoveryCode });
@@ -116,8 +117,22 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
     const unsettled = await orders.unsettled(me.id, mode);
     const leftRow = await users.leftOf(me.id);
     const left = leftRow ? { leftAt: leftRow.left_at, keepUntil: leftRow.keep_until } : null;
-    if (user) return res.json({ via: 'id', loginId: user.login_id, nickname: user.nickname, createdAt: user.created_at, agreedAt: user.agreed_at, place, unsettled, left });
-    res.json({ via: me.id === 'mock' ? 'mock' : 'kakao', nickname: me.nickname, place, unsettled, left });
+    // 마지막으로 동의한 약관 버전과 때. 아직 동의하지 않았으면 null
+    const last = consentKey(me.id) && await users.lastConsent(consentKey(me.id));
+    const consent = last ? { version: last.version, at: last.at } : null;
+    if (user) return res.json({ via: 'id', loginId: user.login_id, nickname: user.nickname, createdAt: user.created_at, agreedAt: user.agreed_at, place, unsettled, left, consent });
+    res.json({ via: me.id === 'mock' ? 'mock' : 'kakao', nickname: me.nickname, place, unsettled, left, consent });
+  });
+
+  // 약관 동의. 카카오로 처음 들어왔거나 약관 버전이 바뀐 사람이 로그인한 뒤 동의 칸에서 보낸다.
+  // 가입 때와 같은 필수 네 가지를 모두 체크해야 하고, 동의하면 지금 약관 버전으로 네 줄을 적는다.
+  router.post('/consent', async (req, res) => {
+    const me = userOf(req);
+    if (!me) return stop(res, 401, messages.login);
+    if (!consentKey(me.id)) return stop(res, 400, '모의 로그인은 동의를 기록하지 않습니다.');
+    if (!CONSENT_ITEMS.every(name => req.body?.agree?.[name] === true)) return stop(res, 400, '필수 동의 항목에 모두 동의해야 충전할 수 있습니다.');
+    await users.agree(consentKey(me.id));
+    res.json({});
   });
 
   // 비밀번호 바꾸기. 지금 비밀번호를 한 번 더 확인한다.
@@ -192,6 +207,7 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
       return res.json({ kept: true, keepUntil: left.keep_until });
     }
     await orders.forget(me.id);
+    await users.forgetConsents(consentKey(me.id));
     if (user) await users.remove(user.user_id);
     await users.unmarkLeft(me.id);
     signOut(res);

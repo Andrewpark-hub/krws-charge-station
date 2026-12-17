@@ -8,6 +8,7 @@ import { createApp } from '../lib/app.js';
 import { prepareChain } from '../scripts/deploy.js';
 import { connect, readStatus } from '../chain.js';
 import { sealSession } from '../auth.js';
+import { openUsers, consentKey } from '../users.js';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export const tossKeys = { PAYMENT_MODE: 'toss-test', TOSS_CLIENT_KEY: 'test_gck_fixture', TOSS_SECRET_KEY: 'test_gsk_fixture' };
@@ -61,7 +62,11 @@ export async function startApp(t, { env: extra = {}, fetchImpl, advisor } = {}) 
     };
     api.cookies = cookies;
     // 서명된 쿠키를 직접 만들어 특정 사람으로 로그인한다.
-    api.loginAs = user => cookies.set('krws_session', sealSession(user, env.SESSION_SECRET));
+    // 카카오로 들어온 사람은 이미 약관에 동의한 것으로 치고 동의 기록을 넣어 둔다. 동의 전 모습을 보려면 { agreed: false } 를 넘긴다.
+    api.loginAs = (user, { agreed = true } = {}) => {
+      cookies.set('krws_session', sealSession(user, env.SESSION_SECRET));
+      if (agreed && !user.id.startsWith('u_')) return openUsers(db).agree(consentKey(user.id));
+    };
     return api;
   }
   const api = client();
