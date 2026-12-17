@@ -1,7 +1,7 @@
 // 환불 안전장치. 소각 전에 토스 결제를 조회하고, 토스 취소 오류를 영구 오류와 잠깐 난 오류로 나눈다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, charge, refund, follow, fakeToss, tossKeys } from './helper.js';
+import { startApp, charge, refund, spend, follow, fakeToss, tossKeys } from './helper.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -120,23 +120,24 @@ test('환불: 요청에 amount 를 실어 보내도 무시', async t => {
 
 test('환불: 환불 금액이 주문 금액보다 적으면 그만큼만 소각하고 cancelAmount 를 보내고, PARTIAL_CANCELED 도 성공이다', async t => {
   const toss = fakeToss();
-  const { api, status, db } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });
+  const { api, status } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });
   const { orderId, body } = await charge(api, 'toss-test');
-  // 부분 환불은 화면에서 받지 않는다. 나중에 KRWS 사용 기능이 남은 금액을 적을 칸이라 여기서는 DB 에 직접 적는다.
-  await db.query('UPDATE krws_orders SET refund_amount = 4000 WHERE order_id = $1', [orderId]);
+  // 환불 금액은 화면에서 받지 않는다. 1만 가운데 6천을 시연용으로 쓰면 남은 4천이 환불 금액이 된다.
+  assert.equal((await spend(api, 6000)).last.status, 200);
+  assert.equal((await status()).balance, 4000);
   const { order } = await refund(api, orderId);
   assert.equal(order.status, 'refunded');
   assert.equal(order.refund_amount, 4000);
-  assert.equal((await status()).balance, 6000);
+  assert.equal((await status()).balance, 0);
   assert.deepEqual(toss.cancelBodies, [{ cancelReason: '고객 환불 요청', cancelAmount: 4000 }]);
   assert.equal(toss.payments.get(body.paymentKey).status, 'PARTIAL_CANCELED');
 });
 
 test('환불: PARTIAL_CANCELED 라도 취소 합계가 환불 금액보다 적으면 성공으로 보지 않는다', async t => {
   const toss = fakeToss();
-  const { api, db } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });
+  const { api } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });
   const { orderId, body } = await charge(api, 'toss-test');
-  await db.query('UPDATE krws_orders SET refund_amount = 4000 WHERE order_id = $1', [orderId]);
+  await spend(api, 6000); // 남은 4천이 환불 금액이다
   assert.equal((await api('/api/refund', { orderId })).data.order.status, 'redeeming');
   assert.equal((await api('/api/refund', { orderId })).data.order.status, 'burned');
   // 취소 요청은 잠깐 난 오류로 실패했고, 조회해 보니 다른 취소 1,000원만 들어가 있는 결제
