@@ -113,7 +113,7 @@ Sepolia 에 올린 뒤 내 컴퓨터에서 서버를 켜려면 `npm start` 를 �
 Vercel 무료(Hobby) 요금제와 Neon 무료 요금제 기준입니다. 순서대로 합니다.
 
 1. GitHub 에 올린다. `.env` 와 `.env.anvil` 은 `.gitignore` 에 들어 있어서 올라가지 않는다.
-2. Vercel 대시보드에서 New Project 를 누르고 저장소를 고른다. Framework Preset 은 Express 로 둔다. 설정 파일(`vercel.json`)은 필요 없다.
+2. Vercel 대시보드에서 New Project 를 누르고 저장소를 고른다. Framework Preset 은 Express 로 둔다. `vercel.json` 에는 보안 헤더만 들어 있고, 배포 설정은 따로 바꿀 필요가 없다.
 3. DB 를 붙인다. Vercel Marketplace 의 Neon 페이지(https://vercel.com/marketplace/neon)에서 Install 을 누르고, Create New Neon Account, 지역과 요금제(Free) 선택, Create 순서로 진행한 다음 Connect a Project 에서 이 프로젝트를 고른다. 나중에 연결하려면 Storage 에서 DB 를 고르고 Connect to Project 를 누른다. 연결하면 `DATABASE_URL` 이 Vercel 환경 변수에 자동으로 들어간다.
 4. 환경 변수를 넣는다. Project Settings 의 Environment Variables 에서 아래 표의 값을 넣는다. `.env` 내용을 Key 칸에 붙여 넣거나 Import .env 로 파일을 고르면 한 줄에 하나씩 만들어진다.
 5. 다시 배포한다. 환경 변수와 DB 연결은 그 뒤에 만든 배포부터 적용된다.
@@ -135,10 +135,11 @@ Vercel 무료(Hobby) 요금제와 Neon 무료 요금제 기준입니다. 순서�
 | `AUDITOR_PRIVATE_KEY` | `npm run setup` 이 `.env` 에 만든 값 |
 | `USER_PRIVATE_KEY` | `npm run setup` 이 `.env` 에 만든 값 |
 | `KRWS_ADDRESS` | `npm run setup` 이 `.env` 에 적은 컨트랙트 주소 |
-| `SESSION_SECRET` | `npm run setup` 이 `.env` 에 만든 값 |
+| `SESSION_SECRET` | `.env` 의 값을 쓰지 않고 따로 새로 만든다(`openssl rand -hex 32`). 로컬과 같은 값이면 로컬 값만으로 운영 회원의 로그인 쿠키를 만들 수 있다 |
 | `DATABASE_URL` | Neon 을 연결하면 자동으로 들어간다. 직접 넣지 않는다 |
 | `ANTHROPIC_API_KEY` | Claude Console(https://platform.claude.com)의 API Keys 에서 만든 키. 없으면 도우미만 꺼진다 |
 | `ADVISOR_DAILY_LIMIT` | 넣어도 되고 안 넣어도 된다. 한 사람이 하루에 도우미에게 물을 수 있는 횟수, 기본 20 |
+| `ADVISOR_TOTAL_DAILY_LIMIT` | 넣어도 되고 안 넣어도 된다. 모든 사람을 합친 하루 횟수, 기본 200 |
 | `DEMO_KEY` | 넣어도 되고 안 넣어도 된다. 직접 정한 글자. 넣으면 주소 뒤에 `?demo=그글자` 를 붙인 사람만 시연용 스위치를 쓸 수 있다 |
 
 `PORT` 는 Vercel 에 넣지 않습니다.
@@ -271,7 +272,7 @@ DB 는 Neon 을 골랐습니다. Vercel Marketplace 에서 프로젝트에 바�
 
 - 질문할 때마다 서버가 체인에서 잔액, 총 발행량, 준비금, KYC, 오늘 발행량을 읽어 같이 보냅니다. 그래서 "지금 충전하면 발행될까?" 같은 질문에 실제 상태로 답합니다.
 - 투자 권유는 하지 않고, 법과 제도처럼 최신 사실이 필요한 질문은 확실하지 않다고 답하게 했습니다.
-- 공개 주소라서 API 사용료가 너무 나가지 않게 한 사람이 하루에 물을 수 있는 횟수를 정했습니다(`ADVISOR_DAILY_LIMIT`, 기본 20). 모의 로그인 사용자는 모두 같은 사람으로 셉니다.
+- 공개 주소라서 API 사용료가 너무 나가지 않게 한 사람이 하루에 물을 수 있는 횟수를 정했습니다(`ADVISOR_DAILY_LIMIT`, 기본 20). 여기에 모든 사람을 합친 하루 한도도 하나 더 둡니다(`ADVISOR_TOTAL_DAILY_LIMIT`, 기본 200). 한도에 걸린 질문은 Claude 에 보내지 않고 세지도 않습니다. 답은 최대 1000토큰(`max_tokens`)까지만 받습니다. 모의 로그인 사용자는 모두 같은 사람으로 셉니다.
 - 답을 거절하면 같은 질문을 Anthropic 이 고른 다른 모델로 한 번 더 돌립니다(server-side fallback).
 - 키는 `.env` 와 Vercel 환경 변수의 `ANTHROPIC_API_KEY` 에만 넣습니다. 채팅이나 코드에 붙여 넣지 않습니다.
 
@@ -427,13 +428,13 @@ npm test
 | `test/abuse.test.js` | 9 | 아이디와 접속지 조합마다 잠그는지(남의 접속지만 잠김, 없는 아이디도 같음), Vercel 이 아닐 때 머리글을 믿지 않는지, IP 를 그대로 저장하지 않는지, 접속지마다 가입 5명 제한, 주문 1분 10건 제한, 하루 지난 created 주문 정리, 탈퇴한 회원의 쿠키로 주문을 못 만드는지 |
 | `test/prices.test.js` | 4 | 참고 시세의 15초 기억, 빗썸이 실패하거나 답하지 않을 때 |
 | `test/market.test.js` | 3 | 차트 캔들의 순서와 10초 기억, 발행과 소각 기록과 누적 발행량, 도착 시간 |
-| `test/advisor.test.js` | 3 | 도우미에게 보내는 내용, 입력 확인과 하루 횟수 제한, 거절했을 때와 키가 없을 때 |
+| `test/advisor.test.js` | 5 | 도우미에게 보내는 내용, 입력 확인과 하루 횟수 제한, 답 길이 제한, 모든 사람 합계 한도, 거절했을 때와 키가 없을 때 |
 
 참고 시세는 `test/prices.test.js` 의 4개가 확인합니다. 빗썸 호출을 실패하게 바꿨을 때와 빗썸이 답하지 않을 때(3초 뒤 포기) 시세만 502 로 비고, 같은 서버에서 충전과 환불은 끝까지 되는지를 봅니다. 웹소켓 쪽(`public/ticker.js`)은 자동 테스트가 없습니다. 브라우저에서 연결을 일부러 끊고 막아 가며 끊김 표시, 다시 연결, 서버 값으로 물러나기, 빈 상태, 탭을 숨겼을 때 연결을 끊는 것을 손으로 확인했습니다.
 
 ## 스크린샷
 
-`screenshots/live/` 에는 Vercel 주소(https://krws-charge-station.vercel.app)에서 2026-12-16 에 찍은 화면이 있습니다. 로그인한 화면은 본인 카카오 계정을 쓰지 않고 시연용 로그인 쿠키로 열었습니다.
+`screenshots/live/` 에는 Vercel 주소(https://krws-charge-station.vercel.app)에서 2026-12-16 에 찍은 화면이 있습니다. 이 화면들은 본인 카카오 계정 대신 서버의 비밀값으로 만든 시연용 로그인 쿠키를 넣어 열고 찍었습니다. 이 방법은 운영 `SESSION_SECRET` 이 로컬에 있어야 하고, 그 값이 새면 누구든 운영 회원으로 로그인할 수 있어서 이제 쓰지 않습니다. 앞으로 다시 찍을 때는 화면에서 시연용 아이디로 회원가입하고 로그인한 뒤 찍습니다.
 
 | 파일 | 화면 |
 | --- | --- |
