@@ -35,7 +35,9 @@ async function startChain(t) {
 export async function startApp(t, { env: extra = {}, fetchImpl, advisor } = {}) {
   const env = { ...await startChain(t), ...extra };
   const db = new PGlite();
-  const app = createApp(env, { db, advisor, fetchImpl: fetchImpl ?? (() => { throw new Error('테스트에서는 바깥 서버를 부르지 않는다'); }) });
+  // 서버와 테스트가 같은 체인 연결을 쓴다. 테스트에서 트랜잭션 보내기를 바꿔 끼우면 서버에도 적용된다.
+  const chain = connect(env);
+  const app = createApp(env, { db, advisor, chain, fetchImpl: fetchImpl ?? (() => { throw new Error('테스트에서는 바깥 서버를 부르지 않는다'); }) });
   const listener = app.listen(0, '127.0.0.1');
   await once(listener, 'listening');
   t.after(() => { listener.close(); listener.closeAllConnections(); });
@@ -64,7 +66,6 @@ export async function startApp(t, { env: extra = {}, fetchImpl, advisor } = {}) 
   }
   const api = client();
   await api('/api/auth/login'); // 카카오 키가 없으면 모의 로그인이 된다
-  const chain = connect(env);
   return { api, client, env, db, chain, status: () => readStatus(chain) };
 }
 
