@@ -67,6 +67,8 @@ const tables = [
     ADD COLUMN IF NOT EXISTS refund_amount integer,
     ADD COLUMN IF NOT EXISTS refund_requested_at timestamptz,
     ADD COLUMN IF NOT EXISTS refunded_at timestamptz`,
+  // 환불을 요청할 때 고른 사유. 고르지 않아도 환불되므로 비어 있을 수 있다.
+  'ALTER TABLE krws_orders ADD COLUMN IF NOT EXISTS refund_reason text',
 ];
 
 // 정산이 아직 안 끝난 주문 상태. 결제는 됐는데 발행을 기다리거나, KRWS 를 갖고 있거나(환불 안 함),
@@ -76,6 +78,9 @@ const UNSETTLED = "('paid', 'issuing', 'issued', 'failed', 'redeeming', 'burned'
 
 // 소각은 됐는데 돈이 아직 안 나간 상태.
 const STUCK_AFTER_BURN = ['burned', 'refund_stuck'];
+
+// 환불할 때 고를 수 있는 사유. 서버는 이 가운데 하나만 받고, 다른 글자가 오면 사유 없이 환불한다.
+export const REFUND_REASONS = ['단순 변심', '금액을 잘못 골랐어요', '발행이 늦거나 잘못됐어요', '기타'];
 
 // 내역 탭의 상태 필터. 이름은 화면과 주소(?status=)에서 같이 쓴다.
 // 지금 쓰는 환불정책 버전. public/refund.html 의 "버전 v1" 과 같이 올린다.
@@ -117,6 +122,8 @@ export function openOrders(db) {
       return (await one("SELECT count(*)::int AS n FROM krws_orders WHERE kakao_id = $1 AND created_at > now() - interval '1 minute'", [kakaoId])).n;
     },
     find: orderId => oneOrder('SELECT * FROM krws_orders WHERE order_id = $1', [String(orderId)]),
+    // 토스 웹훅은 paymentKey 만 알려 줘서 그 키로 주문을 찾는다.
+    findByPaymentKey: paymentKey => oneOrder('SELECT * FROM krws_orders WHERE payment_key = $1', [String(paymentKey)]),
     // 내 주문 가운데 결제까지 간 것만 최근 순으로 보여 준다. group 은 내역 탭의 필터(filters 의 이름), offset 은 건너뛸 개수다.
     // 한 건 더 읽어서 다음 쪽이 있는지 알려 준다.
     async list(kakaoId, mode, { group, offset = 0, limit = 30 } = {}) {

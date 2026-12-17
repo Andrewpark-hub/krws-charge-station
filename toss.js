@@ -86,12 +86,19 @@ export async function checkCancelable(order, secret, fetchImpl) {
   return { ok: true };
 }
 
-// 결제가 취소됐는지 조회만 한다. 취소를 다시 요청하지는 않는다.
-// 토스가 취소를 거절해서 멈춘 주문(refund_stuck)을 운영자가 토스 콘솔에서 직접 취소했는지 볼 때 쓴다.
-// 조회하지 못했으면 취소를 확인하지 못한 것이라 false 다.
-export async function checkCanceled(order, secret, fetchImpl) {
+// 토스 취소 요청에 적는 사유(cancelReason, 최대 200자). 사용자가 고른 사유가 있으면 뒤에 붙인다.
+export const cancelReasonOf = order => ('고객 환불 요청' + (order.refund_reason ? ` (${order.refund_reason})` : '')).slice(0, 200);
+
+// 결제를 조회만 해서 이 주문이 진짜 취소됐는지 본다. 취소를 다시 요청하지는 않는다.
+// 웹훅을 받았을 때(웹훅 본문은 믿지 않는다), 그리고 토스가 거절해서 멈춘 주문(refund_stuck)을 운영자가 토스 콘솔에서 직접 취소했는지 볼 때 쓴다.
+//   { canceled: true }    토스에서 취소된 것을 확인했다
+//   { canceled: false }   조회했더니 취소되지 않았다(웹훅이 틀렸거나 다른 결제다)
+//   { unknown: true }     조회하지 못했다
+export async function lookupCanceled(order, secret, fetchImpl) {
   const current = await request(encodeURIComponent(order.payment_key), { method: 'GET' }, secret, fetchImpl);
-  return current.status === 200 && canceled(current.data, refundAmountOf(order));
+  if (current.status !== 200) return { unknown: true };
+  const mine = current.data.paymentKey === order.payment_key && current.data.orderId === order.order_id;
+  return { canceled: mine && canceled(current.data, refundAmountOf(order)) };
 }
 
 // 결제 취소. order 는 DB 의 주문 한 줄이다. 결과는 셋 중 하나다.
