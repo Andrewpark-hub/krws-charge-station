@@ -76,19 +76,27 @@ export function openOrders(db) {
     release: (orderId, kind) => db.query('DELETE FROM krws_sent WHERE order_id = $1 AND kind = $2', [orderId, kind]),
     // 화면의 "최근 충전과 환불" 목록, 발행량 차트, 예상 도착 시간에 쓰는 값.
     // 모든 사람의 주문을 보지만 누구의 주문인지와 주문번호는 꺼내지 않는다.
-    async activity(mode) {
+    // 기록이 쌓여도 응답이 커지지 않게 changes 는 가장 최근 limit 건만 준다. 대신 전체 합계(issued, burned)를 따로 센다.
+    async activity(mode, limit = 200) {
       // 발행이 확인된 주문은 그 시각에 +금액, 소각이 확인된 주문은 -금액. 시각 칸이 비어 있는 예전 주문은 주문 시각으로 대신한다.
+      // 최근 것부터 limit 건을 가져온 뒤 오래된 것부터 놓는다. 같은 시각이면 발행(+)이 소각(-)보다 앞이다.
       const changes = (await db.query(
-        `SELECT COALESCE(issued_at, created_at) AS at, amount FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
-         UNION ALL
-         SELECT COALESCE(burned_at, created_at), -amount FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL
-         ORDER BY at, amount DESC`, [mode])).rows;
+        `SELECT at, amount FROM (
+           SELECT COALESCE(issued_at, created_at) AS at, amount FROM krws_orders WHERE mode = $1 AND issue_block IS NOT NULL
+           UNION ALL
+           SELECT COALESCE(burned_at, created_at), -amount FROM krws_orders WHERE mode = $1 AND redeem_block IS NOT NULL
+         ) AS all_changes ORDER BY at DESC, amount ASC LIMIT $2`, [mode, limit])).rows.reverse();
+      // 전체 기간의 발행과 소각 합계(원 단위, 주문 기준)
+      const sums = await one(
+        `SELECT COALESCE(sum(amount) FILTER (WHERE issue_block IS NOT NULL), 0)::int AS issued,
+                COALESCE(sum(amount) FILTER (WHERE redeem_block IS NOT NULL), 0)::int AS burned
+         FROM krws_orders WHERE mode = $1`, [mode]);
       // 최근 10건에서 결제 승인부터 발행 확인까지 걸린 시간의 평균(초)
       const arrival = await one(
         `SELECT round(avg(seconds))::int AS seconds, count(*)::int AS count FROM (
            SELECT extract(epoch FROM issued_at - paid_at) AS seconds FROM krws_orders
            WHERE mode = $1 AND paid_at IS NOT NULL AND issued_at IS NOT NULL ORDER BY issued_at DESC LIMIT 10) AS last`, [mode]);
-      return { changes, arrival };
+      return { changes, arrival, issued: sums.issued, burned: sums.burned };
     },
     // 이 사람의 정산이 안 끝난 주문 수와 금액 합계
     unsettled: (kakaoId, mode) => one(
