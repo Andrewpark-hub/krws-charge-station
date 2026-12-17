@@ -392,6 +392,12 @@ function orderItem(order, withRefund) {
         item.append(el('div', { className: 'confirm' }, el('p', { className: 'sub', textContent: '소각은 되돌릴 수 없습니다.' }), burn));
       }
     }
+    // 토스가 취소를 거절해서 멈춘 주문. 운영자가 토스에서 직접 취소한 뒤 누르면 서버가 조회해서 환불 완료로 맞춘다.
+    if (order.status === 'refund_stuck' && !running[id]) {
+      const check = el('button', { className: 'small', textContent: '취소됐는지 다시 확인' });
+      check.onclick = () => refund(id);
+      item.querySelector('.row').append(check);
+    }
   } else {
     // 끝난 주문도 결과 화면을 다시 열어서 어느 단계까지 갔는지 볼 수 있다
     // 끝난 주문은 결과 화면을 따로 열어서 어느 단계까지 갔는지 본다. 진행 중인 주문은 이 화면 가운데에서 이어서 진행한다.
@@ -405,7 +411,7 @@ function orderItem(order, withRefund) {
 // 방금 환불을 끝낸 주문은 결과 문구가 보이게 이 화면을 떠날 때까지 환불 탭에 남긴다.
 function drawOrders() {
   const empty = text => el('li', { className: 'empty', textContent: text });
-  // 토스가 결제 취소를 거절해서 멈춘 주문(refund_stuck)도 이유와 문의 방법이 보이게 남긴다. 버튼은 없다.
+  // 토스가 결제 취소를 거절해서 멈춘 주문(refund_stuck)도 이유와 문의 방법이 보이게 남긴다. 버튼은 토스 취소를 다시 조회하는 것만 있다.
   const refundable = orders.filter(order => refunding.includes(order.status) || order.status === 'refund_stuck' || messages[order.order_id]);
   $('#refund-list').replaceChildren(...(refundable.length ? refundable.map(order => orderItem(order, true)) : [empty('환불할 수 있는 충전이 없습니다. 내가 충전한 것만 여기에 나옵니다.')]));
   drawResume();
@@ -447,6 +453,7 @@ function refundSteps(order, active) {
 // 환불. 서버는 소각 → 블록 확인 → 결제 취소 순서로 요청 한 번에 한 단계씩 진행한다.
 async function refund(id) {
   const before = status.balance;
+  const wasStuck = orders.find(order => order.order_id === id)?.status === 'refund_stuck';
   running[id] = true;
   delete messages[id];
   drawOrders();
@@ -457,8 +464,10 @@ async function refund(id) {
   delete running[id];
   if (last.data.order?.status === 'refunded') {
     await loadStatus();
-    messages[id] = { text: `소각을 확인한 뒤 결제를 취소했습니다. 잔액 ${num(before)} → ${num(status.balance)} KRWS` };
+    messages[id] = { text: wasStuck ? '토스에서 결제 취소를 확인했습니다.' : `소각을 확인한 뒤 결제를 취소했습니다. 잔액 ${num(before)} → ${num(status.balance)} KRWS` };
     historyTab?.reload();
+  } else if (wasStuck) {
+    messages[id] = { text: '토스에서 아직 결제 취소가 확인되지 않았습니다.', error: true };
   } else if (last.data.order?.status !== 'refund_stuck') {
     // 환불이 멈춘 주문은 주문 줄에 이유(reason)가 이미 보이므로 같은 문구를 또 붙이지 않는다
     messages[id] = { text: last.data.message || '아직 끝나지 않았습니다. 다시 눌러 주세요.', error: true };

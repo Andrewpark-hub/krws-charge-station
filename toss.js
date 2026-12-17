@@ -86,6 +86,14 @@ export async function checkCancelable(order, secret, fetchImpl) {
   return { ok: true };
 }
 
+// 결제가 취소됐는지 조회만 한다. 취소를 다시 요청하지는 않는다.
+// 토스가 취소를 거절해서 멈춘 주문(refund_stuck)을 운영자가 토스 콘솔에서 직접 취소했는지 볼 때 쓴다.
+// 조회하지 못했으면 취소를 확인하지 못한 것이라 false 다.
+export async function checkCanceled(order, secret, fetchImpl) {
+  const current = await request(encodeURIComponent(order.payment_key), { method: 'GET' }, secret, fetchImpl);
+  return current.status === 200 && canceled(current.data, refundAmountOf(order));
+}
+
 // 결제 취소. order 는 DB 의 주문 한 줄이다. 결과는 셋 중 하나다.
 //   { ok: true }                취소된 것을 확인했다
 //   { ok: false, stuck: true }  다시 보내도 안 되는 오류(code)를 받았다

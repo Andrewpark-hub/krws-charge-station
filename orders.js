@@ -151,6 +151,11 @@ export function openOrders(db) {
        ON CONFLICT (order_id, kind) DO UPDATE SET created_at = now()
        WHERE krws_sent.resumable AND krws_sent.created_at < now() - interval '2 minutes'
        RETURNING order_id`, [orderId, kind])),
+    // 예전 방식(resumable false)으로 넣은 표시가 2분 넘게 남아 있는지 본다.
+    // 이런 표시는 트랜잭션이 이미 나갔을 수 있어서 claim 이 이어받지 않는다. 사람이 체인을 보고 풀어야 한다.
+    oldClaim: async (orderId, kind) => Boolean(await one(
+      `SELECT order_id FROM krws_sent WHERE order_id = $1 AND kind = $2 AND NOT resumable
+       AND created_at < now() - interval '2 minutes'`, [orderId, kind])),
     // 트랜잭션을 못 보냈을 때 다시 시도할 수 있게 표시를 지운다.
     release: (orderId, kind) => db.query('DELETE FROM krws_sent WHERE order_id = $1 AND kind = $2', [orderId, kind]),
     // 체인에 보내는 잠금을 잡는다. 다른 요청이 잡고 있으면 0.1초마다 다시 해 보고, 10초 안에 못 잡으면 null 을 돌려준다.
