@@ -72,3 +72,12 @@ test('예외 체험: 정해진 네 가지 말고는 받지 않고, 고르지 않
   assert.equal(order.trial, null);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM krws_orders')).rows[0].n, 1);
 });
+
+test('예외 체험(금액 조작): 주문도 1,000원이면 결제 금액과 같아져서 받지 않는다', async t => {
+  const { api, db } = await startApp(t);
+  const reply = await api('/api/orders', { amount: 1000, trial: 'tamper' });
+  assert.equal(reply.status, 400);
+  assert.equal(reply.data.message, '금액 조작 체험은 결제를 1,000원으로 바꾸는 것이라 2,000원 이상으로 주문하세요.');
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM krws_orders')).rows[0].n, 0);
+  assert.equal((await api('/api/orders', { amount: 2000, trial: 'tamper' })).status, 201);
+});
