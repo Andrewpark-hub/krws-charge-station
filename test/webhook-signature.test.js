@@ -143,3 +143,39 @@ test('서명: 보안 키 환경 변수가 없으면 예전처럼 동작하고, �
   assert.equal(lines.length, 1);
   assert.equal(toss.lookups > 0, true); // 서명이 없어도 결제 재조회는 한다
 });
+
+test('서명: 전송 시각 헤더는 문서 예시(+09:00)대로 읽고, 시간대가 없으면 한국 시간으로 읽는다', async t => {
+  // 공식 문서(2026-12-17 확인)의 헤더 예시 값. 서명 대상 문자열에도 이 글자 그대로 들어간다.
+  const docTime = '2024-09-05T12:19:21+09:00';
+  const raw = Buffer.from('{"eventType":"PAYMENT_STATUS_CHANGED"}');
+  const header = { 'tosspayments-webhook-signature': sign(raw.toString(), docTime), 'tosspayments-webhook-transmission-time': docTime };
+  const sentAt = Date.parse('2024-09-05T03:19:21Z'); // 같은 순간을 UTC 로 쓴 것
+  assert.equal(verifyWebhook(raw, header, SECRET, sentAt + 60000), true);
+  assert.equal(verifyWebhook(raw, header, SECRET, sentAt + 5 * 60000 + 1), false);
+  // 시간대가 없는 시각(소수점 6자리 포함)은 한국 시간이다. 서버가 UTC 여도 9시간 차이로 거절하지 않는다.
+  const noZone = '2024-09-05T12:19:21.123456';
+  const noZoneHeader = { 'tosspayments-webhook-signature': sign(raw.toString(), noZone), 'tosspayments-webhook-transmission-time': noZone };
+  assert.equal(verifyWebhook(raw, noZoneHeader, SECRET, sentAt + 60000), true);
+  assert.equal(verifyWebhook(raw, noZoneHeader, SECRET, sentAt + 9 * 3600000), false);
+  // 서버에도 같은 모양으로 들어온다. 지금 시각의 한국 시간 표기(시간대 없음)는 통과한다.
+  const { client, paymentKey } = await stuckAtBurned(t);
+  const payload = hook(paymentKey);
+  const kstNow = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, -1);
+  const reply = await send(client, payload, { time: kstNow, signature: sign(JSON.stringify(payload), kstNow) });
+  assert.deepEqual(reply.data, { updated: true });
+});
+
+test('서명: 원문 본문을 얻지 못하면 401 이고 서버 로그에 원문 본문 없음을 남긴다', async t => {
+  const errors = [];
+  const original = console.error;
+  console.error = (...args) => errors.push(args.join(' '));
+  t.after(() => { console.error = original; });
+  const { client, toss, paymentKey } = await stuckAtBurned(t);
+  const lookups = toss.lookups;
+  const time = new Date().toISOString();
+  // json 이 아닌 요청이라 express.json 이 본문을 읽지 않는다. 서명이 있어도 원문이 없어서 확인할 수 없다.
+  const reply = await client({ 'Content-Type': 'text/plain', 'tosspayments-webhook-transmission-time': time, 'tosspayments-webhook-signature': sign('', time) })('/api/toss/webhook', hook(paymentKey));
+  assert.equal(reply.status, 401);
+  assert.equal(errors.filter(line => line.includes('원문 본문 없음')).length, 1);
+  assert.equal(toss.lookups, lookups);
+});

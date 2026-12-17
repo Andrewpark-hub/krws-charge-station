@@ -138,7 +138,9 @@ export function verifyWebhook(rawBody, headers, secret, now = Date.now()) {
   const signature = headers['tosspayments-webhook-signature'];
   const sentAt = headers['tosspayments-webhook-transmission-time'];
   if (typeof signature !== 'string' || typeof sentAt !== 'string') return false;
-  const time = Date.parse(sentAt);
+  // 문서의 헤더 예시는 2024-09-05T12:19:21+09:00 처럼 시간대가 붙어 있다. 혹시 시간대가 없으면 서버 시간대(Vercel 은 UTC)로 읽지 않고
+  // 한국 시간(+09:00)으로 읽는다. 토스의 createdAt 도 시간대 없이 오고 KST 기준으로 읽으라고 적혀 있다.
+  const time = Date.parse(/(Z|[+-]\d{2}:?\d{2})$/i.test(sentAt) ? sentAt : sentAt + '+09:00');
   if (Number.isNaN(time) || Math.abs(now - time) > WEBHOOK_MAX_AGE) return false;
   const expected = createHmac('sha256', secret).update(rawBody).update(':' + sentAt).digest();
   return signature.split(',').some(part => {
