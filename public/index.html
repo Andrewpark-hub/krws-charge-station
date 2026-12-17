@@ -208,6 +208,7 @@
         <div class="chart-head">
           <h2 id="coin-name">KRWS <small>원화 스테이블코인</small></h2>
           <p class="last" id="coin-last" data-market="KRWS"><strong class="price">-</strong> <span class="unit">KRWS 총 발행량</span> <span class="rate">1원 고정</span></p>
+          <div class="units" id="views" role="group" aria-label="차트 보기" hidden></div>
           <div class="units" id="units" role="group" aria-label="봉 단위" hidden>
             <button type="button" data-unit="1" aria-pressed="false">1분</button>
             <button type="button" data-unit="15" aria-pressed="true">15분</button>
@@ -218,6 +219,7 @@
         <p class="sub" id="chart-kind"></p>
         <p class="note" role="status" id="supply-compare" hidden></p>
         <div class="chart" id="chart" role="group" aria-labelledby="coin-name chart-kind" hidden></div>
+        <div class="chart" id="chart-view" role="img" hidden></div>
         <p class="note" role="status" id="chart-note"></p>
       </section>
 
@@ -375,7 +377,6 @@
     <p>참고 시세와 캔들은 빗썸 공개 API에서 받은 값입니다. 차트는 TradingView Lightweight Charts™로 그렸습니다. Copyright (c) 2025 TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">https://www.tradingview.com/</a></p>
   </div>
 </footer>
-<script src="/vendor/lightweight-charts.standalone.production.js" defer></script>
 <script type="module" src="/checkout.js"></script>
 </body>
 </html>
