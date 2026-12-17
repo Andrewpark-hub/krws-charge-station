@@ -61,11 +61,18 @@ const tables = [
     token text NOT NULL,
     until timestamptz NOT NULL
   )`,
+  // 환불 금액, 환불을 요청한 시각(소각을 보낼 때), 환불이 끝난 시각(결제 취소를 확인했을 때).
+  // 환불 금액은 지금은 언제나 주문 금액이다. 부분 환불을 넣으면 남은 KRWS 만큼만 적는다.
+  `ALTER TABLE krws_orders
+    ADD COLUMN IF NOT EXISTS refund_amount integer,
+    ADD COLUMN IF NOT EXISTS refund_requested_at timestamptz,
+    ADD COLUMN IF NOT EXISTS refunded_at timestamptz`,
 ];
 
 // 정산이 아직 안 끝난 주문 상태. 결제는 됐는데 발행을 기다리거나, KRWS 를 갖고 있거나(환불 안 함),
 // 환불이나 결제 취소가 진행 중인 것이다. created(결제 전), rejected, canceled, refunded 는 돈이 남아 있지 않다.
-const UNSETTLED = "('paid', 'issuing', 'issued', 'failed', 'redeeming', 'burned')";
+// refund_stuck 은 소각은 됐는데 토스가 결제 취소를 거절해서 사람이 직접 돌려줘야 하는 주문이다.
+const UNSETTLED = "('paid', 'issuing', 'issued', 'failed', 'redeeming', 'burned', 'refund_stuck')";
 
 // 내역 탭의 상태 필터. 이름은 화면과 주소(?status=)에서 같이 쓴다.
 // 지금 쓰는 환불정책 버전. public/refund.html 의 "버전 v1" 과 같이 올린다.
@@ -73,12 +80,22 @@ export const POLICY_VERSION = 'refund-v1';
 
 export const filters = {
   done: ['issued'],
-  refund: ['redeeming', 'burned', 'refunded'],
+  refund: ['redeeming', 'burned', 'refund_stuck', 'refunded'],
   fail: ['rejected', 'failed', 'canceled'],
 };
 
+// 청약철회 기간. 결제 승인 시각(없으면 주문 시각)부터 7일이다.
+// 기간이 지나도 환불은 막지 않고, 화면이 표시만 다르게 하도록 마감 시각(refund_until)과 기간 안인지(withdraw_open)를 붙인다.
+const WITHDRAW_DAYS = 7;
+function withDeadline(order) {
+  if (!order) return order;
+  const until = new Date(new Date(order.paid_at ?? order.created_at).getTime() + WITHDRAW_DAYS * 24 * 60 * 60 * 1000);
+  return { ...order, refund_until: until.toISOString(), withdraw_open: Date.now() < until.getTime() };
+}
+
 export function openOrders(db) {
   const one = async (sql, values) => (await db.query(sql, values)).rows[0];
+  const oneOrder = async (sql, values) => withDeadline(await one(sql, values));
   return {
     // 표가 없으면 만든다. 서버가 켜질 때 한 번 부른다.
     async createTables() {
@@ -96,7 +113,7 @@ export function openOrders(db) {
     async recentCount(kakaoId) {
       return (await one("SELECT count(*)::int AS n FROM krws_orders WHERE kakao_id = $1 AND created_at > now() - interval '1 minute'", [kakaoId])).n;
     },
-    find: orderId => one('SELECT * FROM krws_orders WHERE order_id = $1', [String(orderId)]),
+    find: orderId => oneOrder('SELECT * FROM krws_orders WHERE order_id = $1', [String(orderId)]),
     // 내 주문 가운데 결제까지 간 것만 최근 순으로 보여 준다. group 은 내역 탭의 필터(filters 의 이름), offset 은 건너뛸 개수다.
     // 한 건 더 읽어서 다음 쪽이 있는지 알려 준다.
     async list(kakaoId, mode, { group, offset = 0, limit = 30 } = {}) {
@@ -105,7 +122,7 @@ export function openOrders(db) {
         `SELECT * FROM krws_orders WHERE kakao_id = $1 AND mode = $2 AND status <> 'created'${states ? ' AND status = ANY($5)' : ''}
          ORDER BY created_at DESC, order_id LIMIT $3 OFFSET $4`,
         [kakaoId, mode, limit + 1, offset, ...(states ? [states] : [])])).rows;
-      return { orders: rows.slice(0, limit), more: rows.length > limit };
+      return { orders: rows.slice(0, limit).map(withDeadline), more: rows.length > limit };
     },
     // 내 누적 충전(발행까지 간 주문)과 환불한 금액. 환불하지 않은 보유분은 unsettled 로 따로 구한다.
     totals: (kakaoId, mode) => one(
@@ -119,7 +136,7 @@ export function openOrders(db) {
       const names = Object.keys(fields);
       const sets = names.map((name, i) => `${name} = $${i + 3}`).join(', ');
       const same = hash ? ` AND $${names.length + 3} IN (issue_tx, redeem_tx)` : '';
-      return one(`UPDATE krws_orders SET ${sets} WHERE order_id = $1 AND status = $2${same} RETURNING *`,
+      return oneOrder(`UPDATE krws_orders SET ${sets} WHERE order_id = $1 AND status = $2${same} RETURNING *`,
         [orderId, from, ...Object.values(fields), ...(hash ? [hash] : [])]);
     },
     // 이 주문의 발행(issue)이나 소각(redeem) 트랜잭션을 맡는다.
