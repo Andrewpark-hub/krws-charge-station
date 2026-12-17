@@ -442,7 +442,15 @@ Lightweight Charts 문서에서 확인한 내용입니다 (2026-12-16).
 2. 웹훅 이름과 URL(`https://배포주소/api/toss/webhook`)을 쓰고, 이벤트로 `PAYMENT_STATUS_CHANGED` 를 고른 뒤 "등록하기"를 누릅니다.
 3. 웹훅 목록에서 등록됐는지 확인합니다. 테스트 결제를 한 뒤 전송 기록에서 응답이 200 인지 봅니다.
 
-토스는 10초 안에 200 을 받지 못하면 최대 7번 다시 보냅니다. 서명 헤더(`tosspayments-webhook-signature`) 검사는 하지 않았고, 대신 위처럼 결제를 다시 조회해서 확인합니다.
+토스는 10초 안에 200 을 받지 못하면 최대 7번 다시 보냅니다.
+
+### 웹훅 서명 확인
+
+공식 문서(https://docs.tosspayments.com/guides/v2/webhook, https://docs.tosspayments.com/reference/using-api/webhook-events, 2026-12-17 확인)에 따르면 `PAYMENT_STATUS_CHANGED` 를 포함한 모든 웹훅에 `tosspayments-webhook-signature` 와 `tosspayments-webhook-transmission-time` 헤더가 옵니다. 서명은 `{받은 본문 원문}:{전송 시각}` 을 보안 키로 HMAC SHA-256 한 값이고, 헤더에는 `v1:base64` 가 쉼표로 이어져 서명이 둘 이상 올 수 있습니다. 하나라도 맞으면 통과시킵니다.
+
+환경 변수 `TOSS_WEBHOOK_SECRET` 에 보안 키를 넣으면 서명이 없거나, 하나도 맞지 않거나, 전송 시각이 지금과 5분 넘게 차이 나는 요청을 401 로 거절합니다. 비교는 `crypto.timingSafeEqual` 로 하고, 서명 대상은 `express.json` 이 파싱하기 전의 본문 원문 바이트입니다. 전송 시각은 문서 예시(`2024-09-05T12:19:21+09:00`)처럼 시간대가 붙어 오면 그대로, 시간대가 없으면 한국 시간(+09:00)으로 읽습니다. 서명 계산에는 받은 헤더 글자를 그대로 씁니다. 원문 본문을 얻지 못하면(서명이 늘 틀리게 됩니다) 401 로 거절하고 서버 로그에 `원문 본문 없음` 을 남깁니다. 서명이 맞아도 결제 재조회는 그대로 합니다(문서 권장). 환경 변수가 없으면 서명을 보지 않고 예전처럼 동작하며, 서버 로그에 경고를 한 번 남깁니다.
+
+보안 키는 토스페이먼츠 개발자센터의 API 키 메뉴(https://developers.tosspayments.com/my/api-keys)에서 **API 개별 키 > 보안 키** 에 있습니다(위 웹훅 문서가 연결한 지급대행 가이드의 "보안 키" 항목 기준). 외부에 노출하면 안 되는 값이라 코드와 문서에는 적지 않고 환경 변수로만 넣습니다. Vercel 에서는 프로젝트의 Environment Variables 메뉴에서 이름 `TOSS_WEBHOOK_SECRET` 과 값을 넣고 Save 한 뒤 프로젝트를 다시 배포해야 적용됩니다(https://vercel.com/docs/environment-variables/managing-environment-variables, 2026-12-17 확인).
 
 ## 테스트
 
