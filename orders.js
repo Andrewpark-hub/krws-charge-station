@@ -54,6 +54,12 @@ export function openOrders(db) {
     // kakaoId 는 주문한 사람의 카카오 회원번호다. 모의 로그인이면 mock 이 들어간다.
     add: (orderId, amount, mode, kakaoId) =>
       one('INSERT INTO krws_orders (order_id, amount, mode, kakao_id) VALUES ($1, $2, $3, $4) RETURNING *', [orderId, amount, mode, kakaoId]),
+    // 결제하지 않고 하루가 지난 주문(created)을 지운다. 이 상태에서는 발행·소각 표시(krws_sent)가 없다.
+    dropStale: () => db.query("DELETE FROM krws_orders WHERE status = 'created' AND created_at < now() - interval '1 day'"),
+    // 이 사람이 최근 1분 동안 만든 주문 수
+    async recentCount(kakaoId) {
+      return (await one("SELECT count(*)::int AS n FROM krws_orders WHERE kakao_id = $1 AND created_at > now() - interval '1 minute'", [kakaoId])).n;
+    },
     find: orderId => one('SELECT * FROM krws_orders WHERE order_id = $1', [String(orderId)]),
     // 내 주문 가운데 결제까지 간 것만 최근 순으로 보여 준다.
     async list(kakaoId, mode) {
