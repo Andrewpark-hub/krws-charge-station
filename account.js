@@ -32,6 +32,8 @@ const messages = {
 export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, place, mode }) {
   const router = express.Router();
   const stop = (res, status, message) => res.status(status).json({ message });
+  // 세션 번호를 올려서 다른 기기의 로그인을 끊고, 지금 쓰는 기기만 새 번호로 다시 로그인시킨다.
+  const onlyHere = async (res, user) => signIn(res, { id: user.user_id, nickname: user.nickname, ver: await users.newSession(user.user_id) });
 
   // 회원가입. 필수 동의 네 가지(만 14세 이상, 이용약관, 개인정보 수집·이용, 국외 이전)를 모두 해야 가입된다.
   router.post('/auth/signup', async (req, res) => {
@@ -55,7 +57,7 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
     // 두 사람이 같은 아이디로 동시에 가입하면 나중 사람은 여기서 걸린다
     if (!user) return stop(res, 409, messages.taken);
     await users.noteSignup(ip);
-    signIn(res, { id: user.user_id, nickname });
+    signIn(res, { id: user.user_id, nickname, ver: user.session_no });
     // 복구 코드는 이때 한 번만 알려 준다. 서버에는 되찾을 수 없는 값으로만 남는다.
     res.status(201).json({ nickname, recoveryCode });
   });
@@ -74,7 +76,7 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
       return stop(res, 401, messages.wrong);
     }
     await users.clear(loginId, ip);
-    signIn(res, { id: user.user_id, nickname: user.nickname });
+    signIn(res, { id: user.user_id, nickname: user.nickname, ver: user.session_no });
     res.json({ nickname: user.nickname });
   });
 
@@ -94,7 +96,8 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
     // 한 번 쓴 복구 코드는 버리고 새 코드를 준다
     const next = newRecoveryCode();
     await users.setPassword(user.user_id, await hashSecret(password), await hashSecret(plainCode(next)));
-    signIn(res, { id: user.user_id, nickname: user.nickname });
+    // 비밀번호를 잊어서 다시 정한 것이니 다른 기기의 로그인은 끊는다
+    await onlyHere(res, user);
     res.json({ nickname: user.nickname, recoveryCode: next });
   });
 
@@ -127,6 +130,7 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
     if (typeof current !== 'string' || !await checkSecret(current, user.password_hash)) return stop(res, 401, '지금 비밀번호가 맞지 않습니다.');
     if (!goodPassword(password, user.login_id)) return stop(res, 400, messages.password);
     await users.setPassword(user.user_id, await hashSecret(password));
+    await onlyHere(res, user);
     res.json({});
   });
 
@@ -139,7 +143,31 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
     if (typeof req.body?.password !== 'string' || !await checkSecret(req.body.password, user.password_hash)) return stop(res, 401, '비밀번호가 맞지 않습니다.');
     const recoveryCode = newRecoveryCode();
     await users.setPassword(user.user_id, user.password_hash, await hashSecret(plainCode(recoveryCode)));
+    await onlyHere(res, user);
     res.json({ recoveryCode });
+  });
+
+  // 닉네임 바꾸기. 아이디로 가입한 회원만 바꾼다. 카카오 닉네임은 로그인할 때마다 카카오에서 새로 받는다.
+  router.post('/account/nickname', async (req, res) => {
+    const me = userOf(req);
+    if (!me) return stop(res, 401, messages.login);
+    const user = await users.findById(me.id);
+    if (!user) return stop(res, 400, '아이디로 가입한 회원만 닉네임을 바꿀 수 있습니다.');
+    const nickname = String(req.body?.nickname ?? '').trim();
+    if (nickname.length < 1 || nickname.length > 12) return stop(res, 400, messages.nickname);
+    await users.setNickname(user.user_id, nickname);
+    // 닉네임은 쿠키에도 들어 있어서 지금 기기의 쿠키를 새로 굽는다
+    signIn(res, { id: user.user_id, nickname, ver: user.session_no });
+    res.json({ nickname });
+  });
+
+  // 모든 기기에서 로그아웃. 세션 번호를 올려서 이 기기를 포함한 모든 기기의 쿠키를 쓸 수 없게 한다.
+  router.post('/account/logout-all', async (req, res) => {
+    const me = userOf(req);
+    if (!me) return stop(res, 401, messages.login);
+    if (!await users.newSession(me.id)) return stop(res, 400, '아이디로 가입한 회원만 모든 기기에서 로그아웃할 수 있습니다.');
+    signOut(res);
+    res.json({});
   });
 
   // 탈퇴. 정산이 다 끝났으면 회원 줄을 지우고, 주문에 적힌 회원 번호를 지워서 누구의 주문이었는지 알 수 없게 한다.
@@ -159,6 +187,7 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, pl
         return res.status(409).json({ message: `환불하지 않은 충전이 ${owed.count}건(${owed.amount.toLocaleString('ko-KR')} KRWS) 있습니다. 먼저 환불하거나, 기록을 남기고 탈퇴를 신청하세요.`, unsettled: owed });
       }
       const left = await users.markLeft(me.id);
+      if (user) await users.newSession(user.user_id); // 회원 줄이 남으니 다른 기기의 로그인도 끊는다
       signOut(res);
       return res.json({ kept: true, keepUntil: left.keep_until });
     }

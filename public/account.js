@@ -13,7 +13,7 @@ async function init() {
   $('#my-via').textContent = { id: '아이디와 비밀번호', kakao: '카카오 로그인', mock: '모의 로그인' }[me.via];
   $('#my-nickname').textContent = me.nickname;
   $('#my-place').textContent = me.place;
-  $('#my-id-row').hidden = $('#my-created-row').hidden = $('#my-agreed-row').hidden = $('#password-section').hidden = $('#recovery-section').hidden = $('#leave-password-row').hidden = !byId;
+  $('#my-id-row').hidden = $('#my-created-row').hidden = $('#my-agreed-row').hidden = $('#nickname-section').hidden = $('#all-section').hidden = $('#password-section').hidden = $('#recovery-section').hidden = $('#leave-password-row').hidden = !byId;
   // 모의 로그인은 모든 사람이 같은 사용자라서 탈퇴할 수 없다
   $('#leave-section').hidden = me.via === 'mock';
   if (byId) {
@@ -27,6 +27,22 @@ async function init() {
       ? '카카오 회원번호는 충전 내역이 누구 것인지 구분하는 데 쓰고, 닉네임은 로그인 쿠키에만 담습니다.'
       : '모의 로그인은 모든 사람이 같은 사용자로 들어갑니다.';
   }
+
+  $('#nickname-form').onsubmit = async event => {
+    event.preventDefault();
+    const { status, data } = await post('/api/account/nickname', Object.fromEntries(new FormData(event.target)));
+    if (status !== 200) return say($('#nickname-note'), data.message || '다시 시도해 주세요.', true);
+    $('#my-nickname').textContent = data.nickname;
+    event.target.reset();
+    say($('#nickname-note'), '닉네임을 바꿨습니다.');
+  };
+
+  $('#logout-all').onclick = async () => {
+    const { status, data } = await post('/api/account/logout-all', {});
+    if (status !== 200) return say($('#all-note'), data.message || '다시 시도해 주세요.', true);
+    sessionStorage.removeItem('chat');
+    location.assign('/');
+  };
 
   $('#password-form').onsubmit = async event => {
     event.preventDefault();
@@ -77,6 +93,7 @@ async function init() {
   };
   $('#logout').onclick = async () => {
     await post('/api/auth/logout', {});
+    sessionStorage.removeItem('chat'); // 다음 사람에게 도우미 대화가 남지 않게 한다
     location.assign('/');
   };
 }

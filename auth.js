@@ -51,6 +51,9 @@ export function readSession(value, secret) {
   return user.until > Date.now() ? user : null;
 }
 
+// 쿠키에 적힌 세션 번호가 DB 에 있는 지금 번호와 같은지 본다. 번호가 없던 예전 쿠키는 0 번으로 친다.
+export const sameSession = (user, current) => (user.ver ?? 0) === current;
+
 // 1. 인가 코드 받기. 브라우저를 이 주소로 보내면 카카오가 로그인과 동의를 받은 뒤
 //    리다이렉트 URI 로 code 와 state 를 붙여서 돌려보낸다.
 export function kakaoLoginUrl(env, state) {
