@@ -35,8 +35,10 @@ const reasons = {
 };
 
 // 컨트랙트가 거절한 오류인지 본다. 이때는 트랜잭션이 나가지 않았다.
-// 아니면(노드에 묻지 못함, 시간 초과 등) 잠깐의 문제일 수 있어서 결제를 취소하지 않고 다시 시도한다.
-export const refused = error => error?.code === 'CALL_EXCEPTION';
+// ethers 는 가스 계산(eth_estimateGas)에서 난 오류를 노드의 한도 초과 같은 것까지 전부 CALL_EXCEPTION 으로 만든다.
+// 그래서 컨트랙트가 돌려준 거절 이유(reason)나 revert 데이터(data)가 있을 때만 거절로 본다.
+// 나머지(노드에 묻지 못함, 시간 초과, 한도 초과 등)는 잠깐의 문제일 수 있어서 결제를 취소하지 않고 다시 시도한다.
+export const refused = error => error?.code === 'CALL_EXCEPTION' && Boolean(error.reason || error.data);
 
 // 오류에서 컨트랙트의 거절 코드를 찾아 "설명 (코드)" 로 바꾼다. 코드 문자열을 바로 넣어도 된다.
 // require 로 거절한 경우는 error.reason 에, ERC20 의 잔액 부족 같은 경우는 error.data 에 들어 있다.

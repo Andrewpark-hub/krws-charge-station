@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ethers } from 'ethers';
 import { PGlite } from '@electric-sql/pglite';
-import { startApp, charge, refund, flip, fakeToss, tossKeys } from './helper.js';
+import { startApp, charge, refund, follow, flip, fakeToss, tossKeys } from './helper.js';
 import { DROP_BLOCKS } from '../chain.js';
 import { openOrders } from '../orders.js';
 
@@ -12,6 +12,20 @@ import { openOrders } from '../orders.js';
 function intercept(chain, how) {
   const send = chain.provider.broadcastTransaction.bind(chain.provider);
   chain.provider.broadcastTransaction = raw => how(send, raw);
+}
+// 노드가 method 요청 하나에 "rate limit exceeded" 로 답한 것처럼 만든다(공용 RPC 의 한도 초과). 한 번만 그렇게 한다.
+function rateLimitOnce(chain, method) {
+  const send = chain.provider._send.bind(chain.provider);
+  let left = 1;
+  chain.provider._send = async payload => {
+    const list = [payload].flat();
+    const hit = left > 0 && list.find(one => one.method === method);
+    if (!hit) return send(payload);
+    left--;
+    const rest = list.filter(one => one !== hit);
+    const replies = rest.length ? await send(rest.length === 1 ? rest[0] : rest) : [];
+    return [...replies, { jsonrpc: '2.0', id: hit.id, error: { code: -32005, message: 'rate limit exceeded' } }];
+  };
 }
 // 블록을 DROP_BLOCKS 개 더 만든다. anvil 은 트랜잭션이 없으면 블록을 만들지 않는다.
 const mine = chain => chain.provider.send('anvil_mine', [ethers.toQuantity(DROP_BLOCKS)]);
@@ -37,6 +51,26 @@ test('발행 트랜잭션을 보내다 시간 초과가 나도 실제로 나갔�
   const sent = await chain.provider.getTransaction(order.issue_tx);
   assert.ok(sent.data.endsWith(ethers.hexlify(ethers.toUtf8Bytes(order.order_id)).slice(2)));
 });
+
+for (const [method, when] of [['eth_estimateGas', '가스를 계산하다가'], ['eth_call', '준비금을 읽다가']]) {
+  test(`${when} 노드가 한도 초과로 답해도 결제를 취소하지 않고, 다시 요청하면 발행한다`, async t => {
+    const toss = fakeToss();
+    const { api, chain, status, db } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });
+    const { data } = await api('/api/orders', { amount: 10000 });
+    const body = { orderId: data.orderId, paymentKey: 'pay_' + data.orderId, amount: 10000 };
+    await api('/api/confirm', body);
+    rateLimitOnce(chain, method);
+    const reply = await api('/api/confirm', body);
+    assert.equal(reply.status, 202);
+    assert.equal(reply.data.order.status, 'paid');
+    assert.deepEqual(reply.data.order.steps.map(step => step.name), ['결제 승인']);
+    assert.equal((await db.query('SELECT * FROM krws_sent')).rows.length, 0); // 보낸 것이 없어서 표시를 풀었다
+    const replies = await follow(api, '/api/confirm', body, ['paid', 'issuing']);
+    assert.equal(replies.at(-1).data.order.status, 'issued');
+    assert.deepEqual(toss.calls, ['confirm']);
+    assert.equal((await status()).balance, 10000);
+  });
+}
 
 test('노드에 닿지 못한 발행 트랜잭션은, 다음 요청이 같은 트랜잭션을 다시 보낸다', async t => {
   const { api, chain, status } = await startApp(t);
@@ -184,6 +218,19 @@ test('환불: nonce 를 다른 트랜잭션이 써서 블록에 못 들어가는
   assert.equal((await refund(api, orderId)).order.status, 'refunded');
   assert.equal((await status()).balance, 10000); // 두 번 태웠다면 0 이 됐을 것이다
   assert.equal((await chain.provider.getTransactionReceipt(first.data.order.redeem_tx)), null);
+});
+
+test('환불: 소각 가스를 계산하다가 노드가 한도 초과로 답하면 거절로 보지 않고, 다시 요청하면 환불까지 끝난다', async t => {
+  const toss = fakeToss();
+  const { api, chain, status } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });
+  const { orderId } = await charge(api, 'toss-test');
+  rateLimitOnce(chain, 'eth_estimateGas');
+  const { replies, order } = await refund(api, orderId);
+  assert.equal(replies[0].status, 202);
+  assert.equal(replies[0].data.order.status, 'issued');
+  assert.equal(order.status, 'refunded');
+  assert.deepEqual(toss.calls, ['confirm', 'cancel']);
+  assert.equal((await status()).balance, 0);
 });
 
 test('환불: 지갑 잔액이 모자라 소각을 거절하면 결제를 취소하지 않고 이유를 알려 준다', async t => {
