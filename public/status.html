@@ -63,6 +63,20 @@
     <p class="sub">이 충전소에서 끝난 충전과 환불을 센 값입니다. 시연용 스위치로 발행한 수량은 들어가지 않습니다.</p>
     <p class="note error" role="alert" id="total-note"></p>
   </section>
+
+  <!-- 체인 잔액과 주문 기록이 서로 맞는지 보는 대조 -->
+  <section aria-labelledby="check-title">
+    <h2 id="check-title">환불 대조</h2>
+    <dl class="info">
+      <div><dt>시연 지갑 KRWS 잔액</dt><dd id="wallet-krws">-</dd></div>
+      <div><dt>환불 안 한 주문 합계 (issued)</dt><dd id="held">-</dd></div>
+      <div><dt>환불 중인 주문 합계 (redeeming)</dt><dd id="redeeming-sum">-</dd></div>
+      <div><dt>소각만 되고 환급 안 된 주문</dt><dd id="stuck">-</dd></div>
+      <div><dt>10분 넘게 환불 처리 중인 주문</dt><dd id="slow">-</dd></div>
+    </dl>
+    <p class="sub">지갑 잔액은 환불하지 않은 주문과 환불 중인 주문의 합계와 같아야 합니다. 이 화면의 모드 주문만 센다는 점에 주의하세요. 같은 컨트랙트를 다른 모드(mock, toss-test)가 함께 쓰면 원래 다를 수 있습니다. 소각만 되고 환급이 안 된 주문은 손님의 KRWS 는 없어졌는데 돈은 돌려받지 못한 상태라 직접 확인해야 합니다. 주문번호는 'krws_' 다음 8글자만 보여 줍니다.</p>
+    <p class="note error" role="alert" id="check-note"></p>
+  </section>
 </main>
 
 <footer class="foot narrow">

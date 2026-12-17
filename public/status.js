@@ -50,6 +50,21 @@ function draw(ops) {
   $('#burned').textContent = num(ops.db.burned) + ' KRWS';
   $('#net').textContent = num(net) + ' KRWS';
   say($('#total-note'), net === ops.totalSupply ? '' : `충전 기록으로 센 ${num(net)} KRWS가 체인 총 발행량 ${num(ops.totalSupply)} KRWS와 다릅니다.`, net !== ops.totalSupply);
+
+  // 환불 대조. 지갑 잔액은 환불 안 한 주문의 합계와 같아야 한다.
+  const check = ops.reconcile;
+  const lost = check.burnedOnly;
+  $('#wallet-krws').textContent = num(check.wallet) + ' KRWS';
+  $('#held').textContent = num(check.held) + ' 원';
+  $('#redeeming-sum').textContent = num(check.redeeming) + ' 원';
+  $('#stuck').textContent = lost.count ? `${num(lost.count)}건, ${num(lost.amount)} 원 (${lost.ids.join(', ')})` : '0건';
+  $('#slow').textContent = num(check.slowRedeeming) + '건';
+  const warnings = [];
+  const expected = check.held + check.redeeming; // 환불 중인 주문은 아직 지갑에 남아 있을 수 있다
+  if (check.wallet !== expected) warnings.push(`지갑 잔액 ${num(check.wallet)} KRWS 가 환불 안 한 주문과 환불 중인 주문의 합계 ${num(expected)} 원과 다릅니다.`);
+  if (lost.count) warnings.push('소각은 됐지만 돈이 나가지 않은 주문이 있습니다.');
+  if (check.slowRedeeming) warnings.push('10분 넘게 환불 중인 주문이 있습니다.');
+  say($('#check-note'), warnings.join(' '), warnings.length > 0);
 }
 
 async function load() {
