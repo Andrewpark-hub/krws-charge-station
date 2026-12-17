@@ -9,7 +9,7 @@ import { setupGate } from './gate.js';
 import { trialOf, trialNote, setupTrial } from './demo.js';
 import { setupAmount, clearCustom } from './amount.js';
 import { setupHistory } from './history.js';
-import { refundStuck, stuckOrders, chargeBlock, tossMessage } from './rules.js';
+import { refundStuck, stuckOrders, chargeBlock, tossMessage, withdrawText } from './rules.js';
 import { appendWatchButton } from './wallet.js';
 import { toggleLimitConfirm, clearLimitConfirm, hasLimitConfirm } from './limit-confirm.js';
 
@@ -22,7 +22,7 @@ const el = (tag, props = {}, ...children) => {
 const labels = {
   paid: '결제 승인, 발행 전', issuing: '발행 확인 중', issued: '충전 완료', rejected: '결제 거절',
   failed: '발행 실패, 결제 취소 중', canceled: '발행 실패, 결제 취소 완료',
-  redeeming: '환불 중', burned: '환불 중', refunded: '환불 완료',
+  redeeming: '환불 중', burned: '환불 중', refunded: '환불 완료', refund_stuck: '환불 멈춤, 문의 필요',
 };
 const refunding = ['issued', 'redeeming', 'burned']; // 환불이 아직 안 끝난 상태
 const demoKey = new URLSearchParams(location.search).get('demo');
@@ -362,6 +362,8 @@ function orderItem(order, withRefund) {
   if (order.trial) item.querySelector('.tag').after(' ', el('span', { className: 'tag trial', textContent: '체험' }));
   if (order.reason) item.append(el('p', { className: 'sub', textContent: order.reason }));
   if (withRefund) {
+    // 아직 환불하지 않은 충전에는 청약철회 기간(D-n, 마감 시각)을 보여 준다
+    if (order.status === 'issued') item.append(el('p', { className: 'sub', textContent: withdrawText(order) }));
     // 환불 중이면 세 단계가 어디까지 왔는지 보여 준다.
     if (running[id] || ['redeeming', 'burned'].includes(order.status)) item.append(refundSteps(order, running[id]));
     if (messages[id]) item.append(el('p', { className: 'note' + (messages[id].error ? ' error' : ''), textContent: messages[id].text }));
@@ -403,7 +405,8 @@ function orderItem(order, withRefund) {
 // 방금 환불을 끝낸 주문은 결과 문구가 보이게 이 화면을 떠날 때까지 환불 탭에 남긴다.
 function drawOrders() {
   const empty = text => el('li', { className: 'empty', textContent: text });
-  const refundable = orders.filter(order => refunding.includes(order.status) || messages[order.order_id]);
+  // 토스가 결제 취소를 거절해서 멈춘 주문(refund_stuck)도 이유와 문의 방법이 보이게 남긴다. 버튼은 없다.
+  const refundable = orders.filter(order => refunding.includes(order.status) || order.status === 'refund_stuck' || messages[order.order_id]);
   $('#refund-list').replaceChildren(...(refundable.length ? refundable.map(order => orderItem(order, true)) : [empty('환불할 수 있는 충전이 없습니다. 내가 충전한 것만 여기에 나옵니다.')]));
   drawResume();
 }
@@ -456,7 +459,8 @@ async function refund(id) {
     await loadStatus();
     messages[id] = { text: `소각을 확인한 뒤 결제를 취소했습니다. 잔액 ${num(before)} → ${num(status.balance)} KRWS` };
     historyTab?.reload();
-  } else {
+  } else if (last.data.order?.status !== 'refund_stuck') {
+    // 환불이 멈춘 주문은 주문 줄에 이유(reason)가 이미 보이므로 같은 문구를 또 붙이지 않는다
     messages[id] = { text: last.data.message || '아직 끝나지 않았습니다. 다시 눌러 주세요.', error: true };
   }
   drawOrders();

@@ -314,7 +314,7 @@ button.link:hover, a.link:hover { background: none; color: var(--color-ink); }
 /* 주문 상태 표시. 끝난 충전은 초록, 실패와 거절은 노랑이다 */
 .tag { font-size: var(--text-xs); font-weight: 600; padding: 1px var(--space-xs); border-radius: var(--radius); border: 1px solid var(--color-rule-2); color: var(--color-ink-2); }
 .tag.issued { color: var(--color-success); }
-.tag.rejected, .tag.failed, .tag.canceled { color: var(--color-warn); }
+.tag.rejected, .tag.failed, .tag.canceled, .tag.refund_stuck { color: var(--color-warn); }
 .tag:empty { display: none; }
 
 /* 단계 표시. 대기는 빈 원, 진행 중은 도는 원, 끝나면 초록 원에 체크가 톡 튀어나오고, 실패하면 노란 원에 느낌표 */

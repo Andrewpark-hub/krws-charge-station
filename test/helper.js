@@ -113,17 +113,22 @@ export async function flip(api, name) {
 }
 
 // 가짜 토스 서버. 승인과 취소 요청을 순서대로 적어 둔다.
-//   approve     승인 금액을 바꾸고 싶을 때 쓰는 함수
-//   cancelFails 이 횟수만큼 취소 요청이 끊긴 것처럼 실패한다
-//   onCancel    취소 요청이 온 순간에 부르는 함수
+//   approve      승인 금액을 바꾸고 싶을 때 쓰는 함수
+//   cancelFails  이 횟수만큼 취소 요청이 끊긴 것처럼 실패한다
+//   cancelError  { status, code } 를 넣으면 취소 요청에 이 오류를 계속 돌려준다
+//   onCancel     취소 요청이 온 순간에 부르는 함수
+//   cancelBodies 취소 요청에 실려 온 내용(cancelReason, cancelAmount)
+//   lookups      결제 조회(GET) 횟수
+// 이미 취소된 결제를 또 취소하면 진짜 토스처럼 400 ALREADY_CANCELED_PAYMENT 를 준다.
 export function fakeToss() {
-  const toss = { calls: [], payments: new Map(), approve: amount => amount, cancelFails: 0, onCancel: async () => {} };
+  const toss = { calls: [], payments: new Map(), approve: amount => amount, cancelFails: 0, cancelError: null, onCancel: async () => {}, cancelBodies: [], lookups: 0 };
   toss.fetch = async (url, options) => {
     const path = url.replace('https://api.tosspayments.com/v1/payments/', '');
     if (path === 'confirm') {
       const input = JSON.parse(options.body);
       toss.calls.push('confirm');
-      const payment = { orderId: input.orderId, paymentKey: input.paymentKey, totalAmount: toss.approve(input.amount), currency: 'KRW', status: 'DONE' };
+      const totalAmount = toss.approve(input.amount);
+      const payment = { orderId: input.orderId, paymentKey: input.paymentKey, totalAmount, balanceAmount: totalAmount, currency: 'KRW', status: 'DONE', cancels: null };
       toss.payments.set(input.paymentKey, payment);
       return Response.json(payment);
     }
@@ -131,9 +136,18 @@ export function fakeToss() {
     if (!payment) return Response.json({ code: 'NOT_FOUND_PAYMENT' }, { status: 404 });
     if (path.endsWith('/cancel')) {
       toss.calls.push('cancel');
+      const body = JSON.parse(options.body);
+      toss.cancelBodies.push(body);
       if (toss.cancelFails-- > 0) throw new Error('응답이 끊김');
+      if (toss.cancelError) return Response.json({ code: toss.cancelError.code }, { status: toss.cancelError.status });
+      if (payment.status === 'CANCELED') return Response.json({ code: 'ALREADY_CANCELED_PAYMENT' }, { status: 400 });
       await toss.onCancel();
-      payment.status = 'CANCELED';
+      const amount = body.cancelAmount ?? payment.balanceAmount;
+      payment.balanceAmount -= amount;
+      payment.cancels = [...(payment.cancels || []), { cancelAmount: amount }];
+      payment.status = payment.balanceAmount === 0 ? 'CANCELED' : 'PARTIAL_CANCELED';
+    } else {
+      toss.lookups++;
     }
     return Response.json(payment);
   };

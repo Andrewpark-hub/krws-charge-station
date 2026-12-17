@@ -51,14 +51,57 @@ export async function confirmToss(input, secret, fetchImpl) {
   return { outcome: 'pending' };
 }
 
-// 결제 전액 취소. 취소된 것이 확인되면 true. order 는 DB 의 주문 한 줄이다.
+// 환불할 금액. 지금은 언제나 주문 금액 전액이고, 부분 환불을 넣으면 refund_amount 에 남은 만큼이 들어간다.
+export const refundAmountOf = order => order.refund_amount ?? order.amount;
+
+// 취소가 끝났는지 본다. 전액 취소(CANCELED)거나, 부분 취소(PARTIAL_CANCELED)이고 취소 이력(cancels)의 합계가 환불 금액 이상이면 끝난 것이다.
+// 필드 이름과 상태 값은 https://docs.tosspayments.com/reference 의 Payment 객체에서 확인했다 (2026-12-17).
+function canceled(payment, amount) {
+  if (payment?.status === 'CANCELED') return true;
+  const sum = (payment?.cancels || []).reduce((total, one) => total + one.cancelAmount, 0);
+  return payment?.status === 'PARTIAL_CANCELED' && sum >= amount;
+}
+
+// 다시 보내도 결과가 바뀌지 않는 취소 오류. 이 코드를 받으면 사람이 직접 처리해야 한다.
+// 코드와 뜻은 https://docs.tosspayments.com/reference/error-codes 에서 확인했다 (2026-12-17).
+//   EXCEED_MAX_REFUND_DUE       환불 가능한 기간이 지났다
+//   NOT_CANCELABLE_PAYMENT      취소할 수 없는 결제다
+//   NOT_CANCELABLE_AMOUNT       취소할 수 없는 금액이다
+//   NOT_ALLOWED_PARTIAL_REFUND  에스크로, 현금 카드 결제는 부분 환불이 안 된다
+//   REFUND_REJECTED             결제사가 환불을 거절했다
+//   ALREADY_REFUND_PAYMENT      이미 환불된 결제다 (조회해서 취소된 게 확인되면 성공으로 본다)
+export const stuckCodes = ['EXCEED_MAX_REFUND_DUE', 'NOT_CANCELABLE_PAYMENT', 'NOT_CANCELABLE_AMOUNT', 'NOT_ALLOWED_PARTIAL_REFUND', 'REFUND_REJECTED', 'ALREADY_REFUND_PAYMENT'];
+
+// 소각하기 전에 결제를 조회해서 지금 취소할 수 있는지 본다.
+//   { ok: true }               취소할 수 있다
+//   { ok: false, reason }      취소할 수 없다. 소각하면 안 된다
+//   { ok: false, unknown }     조회하지 못했다. 잠시 뒤 다시 본다
+export async function checkCancelable(order, secret, fetchImpl) {
+  const current = await request(encodeURIComponent(order.payment_key), { method: 'GET' }, secret, fetchImpl);
+  if (current.status !== 200) return { ok: false, unknown: true };
+  const { status, balanceAmount } = current.data;
+  if (!['DONE', 'PARTIAL_CANCELED'].includes(status)) return { ok: false, reason: `토스 결제 상태가 ${status} 라서 취소할 수 없습니다.` };
+  const amount = refundAmountOf(order);
+  if (!(balanceAmount >= amount)) return { ok: false, reason: `토스 결제에서 취소할 수 있는 금액이 ${balanceAmount}원이라 ${amount}원을 취소할 수 없습니다.` };
+  return { ok: true };
+}
+
+// 결제 취소. order 는 DB 의 주문 한 줄이다. 결과는 셋 중 하나다.
+//   { ok: true }                취소된 것을 확인했다
+//   { ok: false, stuck: true }  다시 보내도 안 되는 오류(code)를 받았다
+//   { ok: false }               응답을 못 받았거나 잠깐 난 오류다. 다시 보내면 된다
 export async function cancelToss(order, reason, secret, fetchImpl) {
   const path = encodeURIComponent(order.payment_key);
+  const amount = refundAmountOf(order);
+  // 환불 금액이 주문 금액보다 적을 때만 cancelAmount 를 넣는다. 없으면 토스가 전액 취소한다.
+  const body = { cancelReason: reason, ...(amount < order.amount && { cancelAmount: amount }) };
   const result = await request(path + '/cancel', {
-    method: 'POST', headers: { 'Idempotency-Key': 'krws-cancel-' + order.order_id }, body: JSON.stringify({ cancelReason: reason })
+    method: 'POST', headers: { 'Idempotency-Key': 'krws-cancel-' + order.order_id }, body: JSON.stringify(body)
   }, secret, fetchImpl);
-  if (result.status === 200 && result.data.status === 'CANCELED') return true;
-  // 응답을 못 받았거나 이미 취소된 결제(ALREADY_CANCELED_PAYMENT)일 수 있다. 조회해서 확인한다.
+  if (result.status === 200 && canceled(result.data, amount)) return { ok: true };
+  // 응답을 못 받았거나 이미 취소된 결제(ALREADY_CANCELED_PAYMENT, ALREADY_REFUND_PAYMENT)일 수 있다. 조회해서 확인한다.
   const current = await request(path, { method: 'GET' }, secret, fetchImpl);
-  return current.status === 200 && current.data.status === 'CANCELED';
+  if (current.status === 200 && canceled(current.data, amount)) return { ok: true };
+  const code = result.data?.code;
+  return { ok: false, code, stuck: stuckCodes.includes(code) };
 }

@@ -99,8 +99,10 @@ test('토스 승인: 응답을 못 받으면 paymentKey 로 조회해서 판정�
   assert.deepEqual(await confirmToss(input, 'k', toss([[200, { ...done, orderId: 'other' }], [200, { ...done, orderId: 'other' }]])), { outcome: 'pending' });
 
   // 취소: 이미 취소된 결제는 조회로 확인한다.
-  const order = { order_id: 'krws_1', payment_key: 'pay_1' };
-  assert.equal(await cancelToss(order, '환불', 'k', toss([[200, { ...done, status: 'CANCELED' }]])), true);
-  assert.equal(await cancelToss(order, '환불', 'k', toss([[400, { code: 'ALREADY_CANCELED_PAYMENT' }], [200, { ...done, status: 'CANCELED' }]])), true);
-  assert.equal(await cancelToss(order, '환불', 'k', toss([null, [200, done]])), false);
+  // 다시 보내도 안 되는 오류 코드면 stuck 을 붙인다.
+  const order = { order_id: 'krws_1', payment_key: 'pay_1', amount: 10000 };
+  assert.deepEqual(await cancelToss(order, '환불', 'k', toss([[200, { ...done, status: 'CANCELED' }]])), { ok: true });
+  assert.deepEqual(await cancelToss(order, '환불', 'k', toss([[400, { code: 'ALREADY_CANCELED_PAYMENT' }], [200, { ...done, status: 'CANCELED' }]])), { ok: true });
+  assert.deepEqual(await cancelToss(order, '환불', 'k', toss([null, [200, done]])), { ok: false, code: undefined, stuck: false });
+  assert.deepEqual(await cancelToss(order, '환불', 'k', toss([[403, { code: 'NOT_CANCELABLE_PAYMENT' }], [200, done]])), { ok: false, code: 'NOT_CANCELABLE_PAYMENT', stuck: true });
 });

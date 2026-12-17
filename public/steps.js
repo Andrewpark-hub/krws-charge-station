@@ -122,6 +122,7 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
       issued: `${num(order?.amount ?? 0)} KRWS 충전을 완료했습니다`, rejected: '충전하지 못했습니다',
       failed: '발행에 실패해서 결제를 취소하는 중입니다', canceled: '발행에 실패해서 결제를 취소했습니다',
       redeeming: '환불 중인 주문입니다', burned: '환불 중인 주문입니다', refunded: '환불한 주문입니다',
+      refund_stuck: '환불이 멈춘 주문입니다',
     };
     $('.title').textContent = refused ? titles.rejected
       : busy && order.status !== 'failed' ? '충전하는 중입니다'
@@ -137,6 +138,8 @@ export function trackOrder(root, config, body, onUpdate = () => {}) {
     else if (['failed', 'canceled'].includes(order?.status) && !order.issue_tx) $('.summary-empty').textContent = '발행이 거절돼서 발행 트랜잭션을 보내지 않았습니다.';
     else if (busy) say(note, '끝날 때까지 이 화면을 열어 두세요.');
     else if (refundStuck.includes(order?.status)) say(note, '환불이 아직 끝나지 않았습니다. 아래 단추로 이어서 끝낼 수 있습니다.');
+    // 토스가 결제 취소를 거절해서 멈춘 주문은 다시 보내지 않고 이유와 문의 방법을 보여 준다
+    else if (order?.status === 'refund_stuck') say(note, order.reason, true);
     else if (working.includes(order?.status)) say(note, (data.message || '') + ' 아직 끝나지 않았습니다. 충전 내역에서 이어서 확인할 수 있습니다.', true);
     else if (data.repeated && pressed && order.status === 'issued') say(note, `이미 처리한 주문입니다. 다시 발행하지 않았습니다. 지금 잔액은 ${num((await get('/api/status?fresh=1')).balance)} KRWS입니다.`);
     // 같은 successUrl 로 새로고침해 끝난 주문을 다시 열면 누르지 않아도 이 안내를 보여 준다
