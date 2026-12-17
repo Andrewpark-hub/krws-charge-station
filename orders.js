@@ -74,7 +74,7 @@ const tables = [
 // refund_stuck 은 소각은 됐는데 토스가 결제 취소를 거절해서 사람이 직접 돌려줘야 하는 주문이다.
 const UNSETTLED = "('paid', 'issuing', 'issued', 'failed', 'redeeming', 'burned', 'refund_stuck')";
 
-// 소각은 됐는데 돈이 아직 안 나간 상태. refund_stuck 은 환불 고치는 쪽 브랜치에서 생기고, 없으면 0건으로 센다.
+// 소각은 됐는데 돈이 아직 안 나간 상태.
 const STUCK_AFTER_BURN = ['burned', 'refund_stuck'];
 
 // 내역 탭의 상태 필터. 이름은 화면과 주소(?status=)에서 같이 쓴다.
