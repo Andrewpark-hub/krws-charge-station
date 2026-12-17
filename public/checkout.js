@@ -9,7 +9,7 @@ import { setupGate, askConsent } from './gate.js';
 import { trialOf, trialNote, setupTrial } from './demo.js';
 import { setupAmount, clearCustom } from './amount.js';
 import { setupHistory } from './history.js';
-import { refundStuck, stuckOrders, chargeBlock, tossMessage, withdrawText } from './rules.js';
+import { refundStuck, stuckOrders, chargeBlock, tossMessage, withdrawText, refundStepStates } from './rules.js';
 import { appendWatchButton } from './wallet.js';
 import { toggleLimitConfirm, clearLimitConfirm, hasLimitConfirm } from './limit-confirm.js';
 
@@ -37,6 +37,7 @@ let payReady = false; // 결제위젯이 뜨고 충전할 수 있는 회원이�
 let paying = false;   // 주문을 만들고 결제창을 여는 중이면 참
 // 결제를 마치고 돌아온 주문이면 가운데 칸에서 진행 중이라 위쪽 알림 배너에서는 뺀다
 let tracking = new URLSearchParams(location.search).get('orderId');
+let orderPanel = null; // 가운데에 열려 있는 단계 칸(stepsPanel)
 
 async function init() {
   // 로그인 안 했으면 로그인 입구만 보여 준다.
@@ -217,17 +218,20 @@ function showOrder(query) {
   pane.append(panel);
   $('.center').prepend(pane);
   tracking = query.get('orderId');
+  orderPanel = panel;
   drawResume();
   // 닫으면 주소에 붙은 주문 정보도 지운다. 새로고침해도 단계 칸이 다시 뜨지 않는다.
   panel.querySelector('.back').onclick = () => {
     pane.remove();
     history.replaceState(null, '', '/index.html');
     tracking = null;
+    orderPanel = null;
     drawResume();
   };
   panel.querySelector('.to-refund').onclick = () => {
     setTab('refund');
-    $('#panel').focus();
+    const target = $(`#refund-list [data-order="${tracking}"] button:not(:disabled)`);
+    (target || $('#panel')).focus();
     $('#panel').scrollIntoView({ block: 'start' });
   };
   pane.scrollIntoView({ block: 'start' });
@@ -264,7 +268,10 @@ function drawPay() {
 // 잔액과 체인 상태. fresh 가 참이면 서버가 체인을 새로 읽고, 거짓이면 서버가 5초 동안 기억해 둔 값을 받는다.
 async function loadStatus(fresh = true) {
   const before = status?.balance;
+  const prevKyc = status?.kyc;
   status = await get('/api/status' + (fresh ? '?fresh=1' : ''));
+  if (!status.kyc && confirming) confirming = null;
+  if (prevKyc !== status.kyc && orders.length) drawOrders();
   const full = status.issuedToday >= config.dailyLimit;
   const normal = status.reserveFresh && status.reserve === config.normalReserve;
   // 값이 같으면 다시 쓰지 않는다. 화면 낭독기가 10초마다 같은 잔액을 다시 읽지 않게 하려는 것이다.
@@ -354,12 +361,13 @@ function setTab(name) {
 // 주문 한 줄. withRefund 가 참이면 환불 버튼과 환불 단계를 같이 보여 준다.
 function orderItem(order, withRefund) {
   const id = order.order_id;
-  const when = new Date(order.created_at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
+  const when = new Date(order.created_at).toLocaleString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
   const item = el('li', {},
     el('div', { className: 'row' },
       el('b', { textContent: num(order.amount) + '원' }),
       el('span', { className: 'tag ' + order.status, textContent: labels[order.status] || order.status })),
     el('p', { className: 'sub', textContent: when }));
+  item.dataset.order = id;
   if (order.issue_tx) item.append(el('p', { className: 'sub' }, '발행 ', txLink(order.issue_tx, config.chainId, true)));
   if (order.redeem_tx) item.append(el('p', { className: 'sub' }, '소각 ', txLink(order.redeem_tx, config.chainId, true)));
   // 예외 체험으로 만든 주문은 상태 옆에 체험이라고 붙여서 보통 충전과 구분한다
@@ -369,14 +377,19 @@ function orderItem(order, withRefund) {
   if (withRefund) {
     // 아직 환불하지 않은 충전에는 청약철회 기간(D-n, 마감 시각)을 보여 준다
     if (order.status === 'issued') item.append(el('p', { className: 'sub', textContent: withdrawText(order) }));
-    // 환불 중이면 세 단계가 어디까지 왔는지 보여 준다.
-    if (running[id] || ['redeeming', 'burned'].includes(order.status)) item.append(refundSteps(order, running[id]));
+    // 환불 중이거나 결제 취소에서 멈춘 주문은 세 단계가 어디까지 왔는지 보여 준다.
+    if (running[id] || ['redeeming', 'burned', 'refund_stuck'].includes(order.status)) item.append(refundSteps(order, running[id]));
     if (messages[id]) item.append(el('p', { className: 'note' + (messages[id].error ? ' error' : ''), textContent: messages[id].text }));
     if (refunding.includes(order.status) && !running[id]) {
+      const kycBlocked = order.status === 'issued' && Boolean(status && !status.kyc);
       const row = item.querySelector('.row');
-      if (confirming !== id) {
-        // 소각은 되돌릴 수 없어서 첫 클릭에는 바로 시작하지 않고 아래에 확인 칸을 연다
-        const button = el('button', { className: 'small', textContent: order.status === 'issued' ? '환불하기' : '환불 이어서 하기' });
+      if (confirming !== id || kycBlocked) {
+        // 소각은 되돌릴 수 없어서 첫 클릭에는 바로 시작하지 않고 아래에 확인 칸을 연다. KYC 해제 상태면 버튼을 비활성화한다.
+        const button = el('button', {
+          className: 'small',
+          textContent: order.status === 'issued' ? '환불하기' : '환불 이어서 하기',
+          disabled: kycBlocked,
+        });
         button.onclick = () => {
           if (order.status !== 'issued') return refund(id);
           confirming = id;
@@ -386,6 +399,9 @@ function orderItem(order, withRefund) {
           $('#refund-list .confirm').parentElement.querySelector('.row button').focus();
         };
         row.append(button);
+        if (kycBlocked) {
+          item.append(el('p', { className: 'sub kyc-reason', textContent: '지갑의 KYC가 해제돼 있어 소각할 수 없으므로 환불할 수 없습니다.' }));
+        }
       } else {
         // 확인 칸. 처음 버튼이 있던 자리에는 취소를 두고, 소각 버튼은 아래 줄에 따로 둔다.
         // 같은 자리를 두 번 눌러서 소각이 시작되는 일을 막으려는 것이다. 소각 버튼은 0.7초 뒤에 켜진다.
@@ -450,13 +466,25 @@ function resume(order) {
 }
 
 // 환불의 세 단계. 소각이 블록에서 확인된 뒤에만 결제 취소로 넘어간다.
+// 중간에 멈췄으면 빈 원 대신 멈춤 표시(fail)와 다음 행동을 보여 준다.
 function refundSteps(order, active) {
-  const reached = ['issued', 'redeeming', 'burned', 'refunded'].indexOf(order.status); // 끝난 단계 수
-  const names = ['KRWS 소각 요청', '블록에서 소각 확인', '결제 취소'];
-  return el('ol', { className: 'steps compact' }, ...names.map((name, index) => {
-    const state = index < reached ? 'ok' : index === reached && active ? 'now' : '';
-    const word = { ok: '완료', now: '진행 중', '': '대기' }[state];
-    return el('li', { className: state }, el('i', { className: 'mark', ariaHidden: 'true' }), el('b', { textContent: name }), el('span', { className: 'visually-hidden', textContent: word }));
+  return el('ol', { className: 'steps compact' }, ...refundStepStates(order, active).map((one, index) => {
+    const row = el('li', { className: one.state },
+      el('i', { className: 'mark', ariaHidden: 'true' }),
+      el('b', { textContent: one.name }),
+      el('span', { className: 'visually-hidden', textContent: one.word }));
+    if (one.state === 'fail' && index === 2) {
+      const guide = el('p', {});
+      if (order.status === 'burned') {
+        guide.append('결제 취소에서 멈췄습니다. [환불 이어서 하기]를 누르거나 ', el('a', { href: '/support.html', textContent: '고객센터' }), '로 문의해 주세요.');
+      } else {
+        guide.append(`자동 취소하지 못해 멈췄습니다. 주문번호(${order.order_id})를 적어 `, el('a', { href: '/support.html', textContent: '고객센터' }), '로 문의하거나 취소 뒤 [취소됐는지 다시 확인]을 눌러 주세요.');
+      }
+      row.append(guide);
+    } else if (one.state === 'fail' && index === 1) {
+      row.append(el('p', { textContent: '소각 확인에서 멈췄습니다. [환불 이어서 하기]를 눌러 주세요.' }));
+    }
+    return row;
   }));
 }
 
@@ -476,12 +504,17 @@ async function refund(id, why = '') {
     await loadStatus();
     messages[id] = { text: wasStuck ? '토스에서 결제 취소를 확인했습니다.' : `소각을 확인한 뒤 결제를 취소했습니다. 잔액 ${num(before)} → ${num(status.balance)} KRWS` };
     historyTab?.reload();
-  } else if (wasStuck) {
-    messages[id] = { text: '토스에서 아직 결제 취소가 확인되지 않았습니다.', error: true };
-  } else if (last.data.order?.status !== 'refund_stuck') {
-    // 환불이 멈춘 주문은 주문 줄에 이유(reason)가 이미 보이므로 같은 문구를 또 붙이지 않는다
-    messages[id] = { text: last.data.message || '아직 끝나지 않았습니다. 다시 눌러 주세요.', error: true };
+  } else {
+    await loadStatus().catch(() => {});
+    if (wasStuck) {
+      messages[id] = { text: '토스에서 아직 결제 취소가 확인되지 않았습니다.', error: true };
+    } else if (last.data.order?.status !== 'refund_stuck') {
+      // 환불이 멈춘 주문은 주문 줄에 이유(reason)가 이미 보이므로 같은 문구를 또 붙이지 않는다
+      messages[id] = { text: last.data.message || '아직 끝나지 않았습니다. 다시 눌러 주세요.', error: true };
+    }
   }
+  loadFeed();
+  if (tracking === id && orderPanel?.refresh) await orderPanel.refresh();
   drawOrders();
 }
 
