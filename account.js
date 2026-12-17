@@ -3,7 +3,7 @@
 import express from 'express';
 import { randomBytes } from 'node:crypto';
 import { hashSecret, checkSecret, newRecoveryCode, plainCode } from './auth.js';
-import { LOCK_AFTER } from './users.js';
+import { LOCK_AFTER, SIGNUP_PER_IP } from './users.js';
 
 const idRule = /^[a-z0-9_]{4,20}$/;
 // 비밀번호는 10자에서 72자까지이고 영문과 숫자가 모두 들어 있어야 한다. 아이디와 같으면 안 된다.
@@ -20,6 +20,7 @@ const messages = {
   wrong: '아이디 또는 비밀번호가 맞지 않습니다.',
   wrongCode: '아이디 또는 복구 코드가 맞지 않습니다.',
   locked: `${LOCK_AFTER}번 연달아 틀려서 5분 동안 잠겼습니다. 조금 뒤 다시 시도하세요.`,
+  busy: '지금은 가입이 많습니다. 한 시간쯤 뒤에 다시 시도하세요.',
   login: '로그인이 필요합니다.',
 };
 
@@ -27,7 +28,8 @@ const messages = {
 // userOf(req) 는 쿠키에서 로그인한 사람을 읽는다. 셋 다 lib/app.js 에 있다.
 // place 는 회원 정보가 저장되는 곳을 화면에 알려 주는 글자다(예: Neon us-east-1).
 // mode 는 결제 방식(mock, toss-test)이다. 정산이 안 끝난 주문을 셀 때 쓴다.
-export function accountRoutes({ users, orders, signIn, signOut, userOf, place, mode }) {
+// ipOf(req) 는 접속한 곳을 나타내는 값이다(lib/app.js). 로그인 잠금과 가입 제한을 접속지마다 따로 세는 데 쓴다.
+export function accountRoutes({ users, orders, signIn, signOut, userOf, ipOf, place, mode }) {
   const router = express.Router();
   const stop = (res, status, message) => res.status(status).json({ message });
 
@@ -42,8 +44,9 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, place, m
     if (nickname.length < 1 || nickname.length > 12) return stop(res, 400, messages.nickname);
     // 비밀번호를 바꾸는 계산은 무겁다. 이미 있는 아이디면 그 계산을 하기 전에 거절한다.
     if (await users.find(loginId)) return stop(res, 409, messages.taken);
-    // 공개 주소라서 한 시간에 30명까지만 가입을 받는다
-    if (await users.recentCount() >= 30) return stop(res, 429, '지금은 가입이 많습니다. 한 시간쯤 뒤에 다시 시도하세요.');
+    // 공개 주소라서 한 시간에 30명까지만 가입을 받는다. 한 곳에서는 5명까지만 받아서, 한 사람이 30명 자리를 다 쓰지 못하게 한다.
+    const ip = ipOf(req);
+    if (await users.recentCountFrom(ip) >= SIGNUP_PER_IP || await users.recentCount() >= 30) return stop(res, 429, messages.busy);
     const recoveryCode = newRecoveryCode();
     const user = await users.add({
       userId: 'u_' + randomBytes(12).toString('hex'), loginId, nickname,
@@ -51,6 +54,7 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, place, m
     });
     // 두 사람이 같은 아이디로 동시에 가입하면 나중 사람은 여기서 걸린다
     if (!user) return stop(res, 409, messages.taken);
+    await users.noteSignup(ip);
     signIn(res, { id: user.user_id, nickname });
     // 복구 코드는 이때 한 번만 알려 준다. 서버에는 되찾을 수 없는 값으로만 남는다.
     res.status(201).json({ nickname, recoveryCode });
@@ -60,14 +64,16 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, place, m
   router.post('/auth/signin', async (req, res) => {
     const loginId = cleanId(req.body);
     const password = req.body?.password;
-    const user = idRule.test(loginId) && typeof password === 'string' && password.length <= 72 ? await users.find(loginId) : null;
-    if (!user) return stop(res, 401, messages.wrong);
-    if (user.locked) return stop(res, 429, messages.locked);
-    if (!await checkSecret(password, user.password_hash)) {
-      await users.fail(user.user_id);
+    if (!idRule.test(loginId) || typeof password !== 'string' || password.length > 72) return stop(res, 401, messages.wrong);
+    // 잠금은 아이디와 접속지 조합마다 센다. 남이 내 아이디로 일부러 틀려도 그 사람의 접속지만 잠긴다.
+    const ip = ipOf(req);
+    if (await users.locked(loginId, ip)) return stop(res, 429, messages.locked);
+    const user = await users.find(loginId);
+    if (!user || !await checkSecret(password, user.password_hash)) {
+      await users.fail(loginId, ip);
       return stop(res, 401, messages.wrong);
     }
-    await users.clear(user.user_id);
+    await users.clear(loginId, ip);
     signIn(res, { id: user.user_id, nickname: user.nickname });
     res.json({ nickname: user.nickname });
   });
@@ -77,11 +83,12 @@ export function accountRoutes({ users, orders, signIn, signOut, userOf, place, m
     const loginId = cleanId(req.body);
     const { recoveryCode, password } = req.body ?? {};
     if (!goodPassword(password, loginId)) return stop(res, 400, messages.password);
-    const user = idRule.test(loginId) ? await users.find(loginId) : null;
-    if (!user) return stop(res, 401, messages.wrongCode);
-    if (user.locked) return stop(res, 429, messages.locked);
-    if (!await checkSecret(plainCode(recoveryCode), user.recovery_hash)) {
-      await users.fail(user.user_id);
+    if (!idRule.test(loginId)) return stop(res, 401, messages.wrongCode);
+    const ip = ipOf(req);
+    if (await users.locked(loginId, ip)) return stop(res, 429, messages.locked);
+    const user = await users.find(loginId);
+    if (!user || !await checkSecret(plainCode(recoveryCode), user.recovery_hash)) {
+      await users.fail(loginId, ip);
       return stop(res, 401, messages.wrongCode);
     }
     // 한 번 쓴 복구 코드는 버리고 새 코드를 준다

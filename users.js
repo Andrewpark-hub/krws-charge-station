@@ -8,12 +8,27 @@ const table = `CREATE TABLE IF NOT EXISTS krws_users (
   password_hash text NOT NULL,
   recovery_hash text NOT NULL,
   agreed_at timestamptz NOT NULL DEFAULT now(),
-  failed integer NOT NULL DEFAULT 0,
-  locked_until timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 )`;
-// user_id 는 주문에 적는 회원 번호다(u_ 로 시작하는 무작위 값). agreed_at 은 약관과 개인정보 수집·이용에 동의한 시각,
-// failed 는 비밀번호를 연달아 틀린 횟수, locked_until 은 로그인이 잠긴 시각의 끝이다.
+// user_id 는 주문에 적는 회원 번호다(u_ 로 시작하는 무작위 값). agreed_at 은 약관과 개인정보 수집·이용에 동의한 시각이다.
+// 예전에는 이 표에 틀린 횟수(failed)와 잠금(locked_until) 칸이 있었다. 이미 만든 DB 에는 칸이 남아 있지만 이제 쓰지 않는다.
+
+// 비밀번호나 복구 코드를 틀린 횟수. 아이디와 접속한 곳(ip) 조합마다 센다.
+// 아이디만으로 잠그면 남이 일부러 틀려서 그 사람을 잠글 수 있어서, 틀린 사람의 접속지만 잠그게 했다.
+// ip 에는 IP 주소 그대로가 아니라 서버 비밀값으로 섞어 바꾼 값이 들어온다. 없는 아이디도 똑같이 센다(잠금 여부로 가입한 아이디를 알아내지 못하게).
+const triesTable = `CREATE TABLE IF NOT EXISTS krws_tries (
+  login_id text NOT NULL,
+  ip text NOT NULL,
+  failed integer NOT NULL DEFAULT 0,
+  locked_until timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (login_id, ip)
+)`;
+// 가입한 때와 접속한 곳. 한 곳에서 시간당 가입 수를 세는 데만 쓰고 하루가 지나면 지운다.
+const signupsTable = `CREATE TABLE IF NOT EXISTS krws_signups (
+  ip text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+)`;
 
 // 환불하지 않은 충전이 남은 채로 탈퇴를 신청한 사람. 탈퇴를 신청한 때와 기록을 보관하는 기한(5년 뒤)을 적는다.
 // 아이디로 가입한 사람은 krws_users 줄도 지우지 않고 남겨서, 같은 아이디와 비밀번호로 들어와 남은 충전을 환불받을 수 있게 한다.
@@ -25,6 +40,7 @@ const leftTable = `CREATE TABLE IF NOT EXISTS krws_left (
 )`;
 
 export const LOCK_AFTER = 5; // 연달아 이만큼 틀리면 5분 동안 잠근다
+export const SIGNUP_PER_IP = 5; // 한 곳에서 한 시간에 이만큼까지 가입할 수 있다
 
 export function openUsers(db) {
   const one = async (sql, values) => (await db.query(sql, values)).rows[0];
@@ -32,27 +48,40 @@ export function openUsers(db) {
     async createTables() {
       await db.query(table);
       await db.query(leftTable);
+      await db.query(triesTable);
+      await db.query(signupsTable);
     },
     // 새 회원을 넣는다. 이미 있는 아이디면 넣지 않고 undefined 를 돌려준다.
     add: user => one(
       `INSERT INTO krws_users (user_id, login_id, nickname, password_hash, recovery_hash) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (login_id) DO NOTHING RETURNING *`,
       [user.userId, user.loginId, user.nickname, user.passwordHash, user.recoveryHash]),
-    // locked 는 지금 잠겨 있는지다
-    find: loginId => one('SELECT *, COALESCE(locked_until > now(), false) AS locked FROM krws_users WHERE login_id = $1', [String(loginId)]),
+    find: loginId => one('SELECT * FROM krws_users WHERE login_id = $1', [String(loginId)]),
     findById: userId => one('SELECT * FROM krws_users WHERE user_id = $1', [userId]),
+    // 이 아이디가 이 접속지에서 지금 잠겨 있는지
+    async locked(loginId, ip) {
+      return Boolean((await one('SELECT locked_until > now() AS locked FROM krws_tries WHERE login_id = $1 AND ip = $2', [loginId, ip]))?.locked);
+    },
     // 비밀번호나 복구 코드가 틀릴 때마다 센다. 다섯 번째에 5분 동안 잠그고 횟수를 0 으로 되돌린다.
-    fail: userId => db.query(
-      `UPDATE krws_users SET
-         failed = CASE WHEN failed + 1 >= ${LOCK_AFTER} THEN 0 ELSE failed + 1 END,
-         locked_until = CASE WHEN failed + 1 >= ${LOCK_AFTER} THEN now() + interval '5 minutes' ELSE locked_until END
-       WHERE user_id = $1`, [userId]),
-    // 로그인에 성공하면 틀린 횟수를 지운다
-    clear: userId => db.query('UPDATE krws_users SET failed = 0, locked_until = NULL WHERE user_id = $1', [userId]),
-    // 비밀번호를 바꾼다. 복구 코드로 바꿨을 때는 쓴 코드를 버리고 새 코드를 같이 저장한다.
-    setPassword: (userId, passwordHash, recoveryHash) => db.query(
-      'UPDATE krws_users SET password_hash = $2, recovery_hash = COALESCE($3, recovery_hash), failed = 0, locked_until = NULL WHERE user_id = $1',
-      [userId, passwordHash, recoveryHash ?? null]),
+    async fail(loginId, ip) {
+      // 하루 넘게 건드리지 않은 줄은 지운다(없는 아이디로 줄이 쌓이는 것도 막는다)
+      await db.query("DELETE FROM krws_tries WHERE updated_at < now() - interval '1 day'");
+      await db.query(
+        `INSERT INTO krws_tries (login_id, ip, failed) VALUES ($1, $2, 1)
+         ON CONFLICT (login_id, ip) DO UPDATE SET
+           failed = CASE WHEN krws_tries.failed + 1 >= ${LOCK_AFTER} THEN 0 ELSE krws_tries.failed + 1 END,
+           locked_until = CASE WHEN krws_tries.failed + 1 >= ${LOCK_AFTER} THEN now() + interval '5 minutes' ELSE krws_tries.locked_until END,
+           updated_at = now()`, [loginId, ip]);
+    },
+    // 로그인에 성공하면 이 접속지에서 틀린 횟수를 지운다
+    clear: (loginId, ip) => db.query('DELETE FROM krws_tries WHERE login_id = $1 AND ip = $2', [loginId, ip]),
+    // 비밀번호를 바꾼다. 복구 코드로 바꿨을 때는 쓴 코드를 버리고 새 코드를 같이 저장한다. 그 아이디의 틀린 기록은 모두 지운다.
+    async setPassword(userId, passwordHash, recoveryHash) {
+      const user = await one(
+        'UPDATE krws_users SET password_hash = $2, recovery_hash = COALESCE($3, recovery_hash) WHERE user_id = $1 RETURNING login_id',
+        [userId, passwordHash, recoveryHash ?? null]);
+      if (user) await db.query('DELETE FROM krws_tries WHERE login_id = $1', [user.login_id]);
+    },
     // 탈퇴하면 회원 줄을 지운다
     remove: userId => db.query('DELETE FROM krws_users WHERE user_id = $1', [userId]),
     // 탈퇴 신청을 적는다. 이미 신청한 사람이면 처음 신청한 줄을 그대로 돌려준다.
@@ -67,6 +96,15 @@ export function openUsers(db) {
     // 최근 한 시간 동안 가입한 사람 수. 한꺼번에 너무 많이 가입하는 것을 막는 데 쓴다.
     async recentCount() {
       return (await one("SELECT count(*)::int AS n FROM krws_users WHERE created_at > now() - interval '1 hour'")).n;
+    },
+    // 이 접속지에서 최근 한 시간 동안 가입한 사람 수
+    async recentCountFrom(ip) {
+      return (await one("SELECT count(*)::int AS n FROM krws_signups WHERE ip = $1 AND created_at > now() - interval '1 hour'", [ip])).n;
+    },
+    // 가입이 되면 접속지를 적는다. 하루가 지난 기록은 같이 지운다.
+    async noteSignup(ip) {
+      await db.query("DELETE FROM krws_signups WHERE created_at < now() - interval '1 day'");
+      await db.query('INSERT INTO krws_signups (ip) VALUES ($1)', [ip]);
     },
   };
 }
