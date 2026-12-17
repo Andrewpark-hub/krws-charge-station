@@ -154,14 +154,15 @@ test('발행 표시만 넣고 요청이 죽어 paid 에 멈춘 주문은, 2분 �
   assert.equal((await db.query("SELECT * FROM krws_sent WHERE kind = 'issue'")).rows.length, 1);
 });
 
-test('예전 방식으로 넣은 발행 표시는 트랜잭션이 이미 나갔을 수 있어서 2분이 지나도 이어받지 않는다', async t => {
+test('예전 방식으로 넣은 발행 표시는 트랜잭션이 이미 나갔을 수 있어서 2분이 지나도 이어받지 않고 문의로 안내한다', async t => {
   const { api, status, db } = await startApp(t);
   const body = await newOrder(api);
   await api('/api/confirm', body);
   // resumable 칸이 생기기 전에 넣은 표시는 false 로 채워진다
   await db.query("INSERT INTO krws_sent (order_id, kind, created_at) VALUES ($1, 'issue', now() - interval '1 day')", [body.orderId]);
   const reply = await api('/api/confirm', body);
-  assert.equal(reply.status, 202);
+  assert.equal(reply.status, 409);
+  assert.match(reply.data.message, /^발행 트랜잭션이 이미 나갔는지 서버가 확인할 수 없어서 멈춘 주문입니다/);
   assert.equal(reply.data.order.status, 'paid');
   assert.equal((await status()).totalSupply, 0);
 });
