@@ -29,6 +29,22 @@
   <!-- 단계 칸은 steps.js 가 만들어 넣는다. 3단 화면의 가운데 칸과 같은 것이다 -->
   <div class="result">
     <section class="pane" id="result"></section>
+    <!-- 결제 수단과 시각. 주문이 정해지면 result.js 가 채운다. 인쇄하면 이 칸과 제목만 종이에 나온다 -->
+    <section class="pane receipt" id="receipt" hidden aria-label="충전 확인서">
+      <p class="receipt-print">KRWS 충전 확인서 (정언빗나무)</p>
+      <dl class="summary">
+        <dt>결제 수단</dt><dd id="r-method"></dd>
+        <dt>결제 승인 시각</dt><dd id="r-paid"></dd>
+        <dt>발행 확인 시각</dt><dd id="r-issued"></dd>
+        <dt>소각 확인 시각</dt><dd id="r-burned"></dd>
+        <dt class="wide">주문번호</dt><dd class="wide" id="r-order"></dd>
+      </dl>
+      <div class="receipt-buttons">
+        <button class="small" id="copy-order">주문번호 복사</button>
+        <button class="small" id="print">확인서 인쇄</button>
+      </div>
+      <p class="sub receipt-note" id="r-note"></p>
+    </section>
   </div>
 </main>
 <script type="module" src="/result.js"></script>
