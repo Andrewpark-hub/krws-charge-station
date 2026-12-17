@@ -222,6 +222,12 @@ button.link:hover, a.link:hover { background: none; color: var(--color-ink); }
 /* 충전 패널. 맨 위에 잔액, 그 아래 충전, 환불, 내역 탭 */
 .asset { padding-bottom: var(--space-sm); border-bottom: 1px solid var(--color-rule); }
 .left-note { margin: var(--space-sm) 0 0; }
+/* 끝나지 않은 주문 알림 배너. 노란색은 주의를 뜻한다 */
+.resume { padding: var(--space-sm) var(--space-md); background: var(--color-warn-wash); border-bottom: 1px solid var(--color-rule); }
+.resume h2 { font-size: var(--text-md); color: var(--color-warn); margin: 0 0 var(--space-2xs); }
+.resume ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2xs); }
+.resume li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); flex-wrap: wrap; }
+.resume li span { color: var(--color-ink-2); font-size: var(--text-sm); }
 .asset .pane-head { margin-bottom: 0; }
 .label { font-size: var(--text-sm); font-weight: 600; color: var(--color-ink-2); }
 .total { font-size: var(--text-md); font-weight: 600; color: var(--color-ink-2); }

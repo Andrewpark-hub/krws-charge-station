@@ -48,6 +48,12 @@
   <!-- 서버가 답하기 전까지 보이는 문구 -->
   <p class="loading" id="loading">불러오는 중입니다.</p>
 
+  <!-- 로그인한 사람의 주문 가운데 중간에 멈춘 것이 있으면 맨 위에 알리고 이어하기 단추를 둔다 -->
+  <section class="resume" id="resume" aria-labelledby="resume-title" hidden>
+    <h2 id="resume-title">끝나지 않은 주문이 있습니다</h2>
+    <ul id="resume-list"></ul>
+  </section>
+
   <!-- 로그인 입구. 로그인하지 않은 사람에게는 이 화면만 보인다 -->
   <section class="gate" id="login" hidden>
     <div class="gate-brand">
@@ -299,7 +305,7 @@
 
         <!-- 지금 충전하면 거절될 상태면 버튼 위에 미리 알린다 -->
         <p class="note" role="status" id="note"></p>
-        <button class="primary" id="pay" disabled>충전하기</button>
+        <button class="primary" id="pay" disabled aria-describedby="receive">충전하기</button>
 
         <!-- 입금 화면의 기본 정보. 값은 서버 설정과 체인, 충전 기록에서 온다 -->
         <dl class="info">
