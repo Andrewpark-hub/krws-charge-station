@@ -94,3 +94,29 @@ test('최근 충전과 환불: 시각과 금액만 보여 주고, 발행과 소�
   // 로그인하지 않은 사람에게는 주지 않는다
   assert.equal((await client()('/api/activity')).status, 401);
 });
+
+test('일별 충전과 환불: 하루마다 발행과 소각 금액을 더하고 한도를 같이 준다', async t => {
+  const { api, client } = await startApp(t);
+  const empty = (await api('/api/daily')).data;
+  assert.deepEqual([empty.days, empty.limit], [[], 100_000_000]);
+
+  const first = await charge(api);
+  await charge(api, 'mock', 30000);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  t.mock.timers.tick(5001); // 서버는 5초 동안 기억한다
+  const today = (await api('/api/daily')).data.days;
+  assert.equal(today.length, 1);
+  assert.deepEqual([today[0].issued, today[0].burned], [40000, 0]);
+  const utc = (await api('/api/daily')).data.limitDays;
+  assert.deepEqual([utc.length, utc[0].issued], [1, 40000]);
+  // 한국 날짜는 UTC 날짜에 9시간을 더한 날이다
+  const seoul = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  assert.equal(today[0].day, seoul);
+  assert.match(today[0].day, /^\d{4}-\d{2}-\d{2}$/);
+
+  await refund(api, first.orderId);
+  t.mock.timers.tick(5001);
+  const after = (await api('/api/daily')).data.days;
+  assert.deepEqual([after[0].issued, after[0].burned], [40000, 10000]);
+  assert.equal((await client()('/api/daily')).status, 401);
+});

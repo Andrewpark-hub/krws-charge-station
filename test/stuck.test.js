@@ -13,10 +13,10 @@ function intercept(chain, how) {
   const send = chain.provider.broadcastTransaction.bind(chain.provider);
   chain.provider.broadcastTransaction = raw => how(send, raw);
 }
-// 노드가 method 요청 하나에 "rate limit exceeded" 로 답한 것처럼 만든다(공용 RPC 의 한도 초과). 한 번만 그렇게 한다.
-function rateLimitOnce(chain, method) {
+// 노드가 method 요청 하나에 "rate limit exceeded" 로 답한 것처럼 만든다(공용 RPC 의 한도 초과). times 번만 그렇게 한다.
+function rateLimit(chain, method, times = 1) {
   const send = chain.provider._send.bind(chain.provider);
-  let left = 1;
+  let left = times;
   chain.provider._send = async payload => {
     const list = [payload].flat();
     const hit = left > 0 && list.find(one => one.method === method);
@@ -52,14 +52,15 @@ test('발행 트랜잭션을 보내다 시간 초과가 나도 실제로 나갔�
   assert.ok(sent.data.endsWith(ethers.hexlify(ethers.toUtf8Bytes(order.order_id)).slice(2)));
 });
 
-for (const [method, when] of [['eth_estimateGas', '가스를 계산하다가'], ['eth_call', '준비금을 읽다가']]) {
+// 준비금 읽기(readStatus)는 실패하면 한 번 더 읽으므로 두 번 다 막는다
+for (const [method, times, when] of [['eth_estimateGas', 1, '가스를 계산하다가'], ['eth_call', 2, '준비금을 읽다가']]) {
   test(`${when} 노드가 한도 초과로 답해도 결제를 취소하지 않고, 다시 요청하면 발행한다`, async t => {
     const toss = fakeToss();
     const { api, chain, status, db } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });
     const { data } = await api('/api/orders', { amount: 10000 });
     const body = { orderId: data.orderId, paymentKey: 'pay_' + data.orderId, amount: 10000 };
     await api('/api/confirm', body);
-    rateLimitOnce(chain, method);
+    rateLimit(chain, method, times);
     const reply = await api('/api/confirm', body);
     assert.equal(reply.status, 202);
     assert.equal(reply.data.order.status, 'paid');
@@ -224,7 +225,7 @@ test('환불: 소각 가스를 계산하다가 노드가 한도 초과로 답하
   const toss = fakeToss();
   const { api, chain, status } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });
   const { orderId } = await charge(api, 'toss-test');
-  rateLimitOnce(chain, 'eth_estimateGas');
+  rateLimit(chain, 'eth_estimateGas');
   const { replies, order } = await refund(api, orderId);
   assert.equal(replies[0].status, 202);
   assert.equal(replies[0].data.order.status, 'issued');

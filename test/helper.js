@@ -43,12 +43,13 @@ export async function startApp(t, { env: extra = {}, fetchImpl, advisor } = {}) 
   t.after(() => { listener.close(); listener.closeAllConnections(); });
   const base = 'http://127.0.0.1:' + listener.address().port;
 
-  function client() {
+  // headers 로 x-real-ip 같은 머리글을 요청마다 붙일 수 있다
+  function client(headers = {}) {
     const cookies = new Map();
     const api = async (path, body) => {
       const response = await fetch(base + path, {
         method: body === undefined ? 'GET' : 'POST', redirect: 'manual',
-        headers: { 'Content-Type': 'application/json', cookie: [...cookies].map(pair => pair.join('=')).join('; ') },
+        headers: { 'Content-Type': 'application/json', cookie: [...cookies].map(pair => pair.join('=')).join('; '), ...headers },
         body: body === undefined ? undefined : JSON.stringify(body)
       });
       for (const line of response.headers.getSetCookie()) {

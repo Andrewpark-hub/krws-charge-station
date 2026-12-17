@@ -118,8 +118,8 @@ test('발행 실패 뒤 결제 취소까지 실패하면 failed 로 남고, 다�
   assert.equal((await status()).totalSupply, 0);
 });
 
-test('충전 금액은 1만, 3만, 5만 원만 받는다', async t => {
+test('충전 금액은 1,000원 단위로 1,000~100,000원만 받는다', async t => {
   const { api } = await startApp(t);
-  for (const amount of [1, 20000, '10000', undefined]) assert.equal((await api('/api/orders', { amount })).status, 400);
+  for (const amount of [1, 1500, 200000, '10000', undefined]) assert.equal((await api('/api/orders', { amount })).status, 400);
   assert.equal((await api('/api/orders', { amount: 50000 })).status, 201);
 });
