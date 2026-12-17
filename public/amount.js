@@ -27,12 +27,12 @@ export function setupAmount(config, onPick) {
   input.step = config.unit;
   input.oninput = () => {
     const pay = document.querySelector('#pay');
-    if (!input.value) { note.textContent = ''; pay.disabled = false; return; }
+    if (!input.value) { note.textContent = ''; pay.disabled = !agreed(); return; }
     const { value, message } = checkAmount(input.value, config);
     note.textContent = message || '';
     input.setAttribute('aria-invalid', Boolean(message));
     // 잘못된 금액이면 이전 금액으로 결제되지 않게 충전하기를 막는다
-    pay.disabled = Boolean(message);
+    pay.disabled = Boolean(message) || !agreed();
     if (value) onPick(value);
   };
   async function refresh() {
@@ -41,10 +41,13 @@ export function setupAmount(config, onPick) {
   return refresh;
 }
 
+// 환불 조건에 동의했는지(체크 칸). 동의 전에는 충전하기를 켜지 않는다.
+const agreed = () => document.querySelector('#agree').checked;
+
 // 빠른 버튼을 눌렀을 때 입력 칸을 비운다
 export function clearCustom() {
   document.querySelector('#custom').value = '';
   document.querySelector('#custom-note').textContent = '';
   document.querySelector('#custom').removeAttribute('aria-invalid');
-  document.querySelector('#pay').disabled = false;
+  document.querySelector('#pay').disabled = !agreed();
 }

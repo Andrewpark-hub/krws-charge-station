@@ -85,7 +85,7 @@ const refunding = ['issued', 'redeeming', 'burned'];
 
 // 주문을 만들고 결제 승인부터 발행까지 진행한다. paid 는 결제창에서 넘어온 것으로 칠 금액이다.
 export async function charge(api, mode = 'mock', amount = 10000, paid = amount) {
-  const { data: order } = await api('/api/orders', { amount });
+  const { data: order } = await api('/api/orders', { amount, agree: true });
   const body = { orderId: order.orderId, paymentKey: (mode === 'mock' ? 'mock_' : 'pay_') + order.orderId, amount: paid };
   const replies = await follow(api, '/api/confirm', body, charging);
   return { orderId: order.orderId, body, replies, last: replies.at(-1), order: replies.at(-1).data.order };

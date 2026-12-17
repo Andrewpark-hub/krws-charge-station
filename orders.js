@@ -43,6 +43,10 @@ const tables = [
   )`,
   // 방문자용 예외 체험으로 만든 주문이면 고른 조건(tamper, reserve, kyc, limit)을 적는다. 보통 주문은 비어 있다.
   'ALTER TABLE krws_orders ADD COLUMN IF NOT EXISTS trial text',
+  // 주문할 때 환불 안내를 확인하고 동의한 시각과, 그때 보여 준 환불정책 버전. 이 칸이 생기기 전의 주문은 비어 있다.
+  `ALTER TABLE krws_orders
+    ADD COLUMN IF NOT EXISTS order_agreed_at timestamptz,
+    ADD COLUMN IF NOT EXISTS policy_version text`,
   // 서명한 발행, 소각 트랜잭션 원문. 보내기 전에 해시와 같이 적어 두고, 블록에 들어간 뒤에 지운다.
   // 노드가 트랜잭션을 잊었으면 이것을 다시 보내고, nonce 를 꺼내 이 트랜잭션이 아직 블록에 들어갈 수 있는지 본다.
   `ALTER TABLE krws_orders
@@ -64,6 +68,9 @@ const tables = [
 const UNSETTLED = "('paid', 'issuing', 'issued', 'failed', 'redeeming', 'burned')";
 
 // 내역 탭의 상태 필터. 이름은 화면과 주소(?status=)에서 같이 쓴다.
+// 지금 쓰는 환불정책 버전. public/refund.html 의 "버전 v1" 과 같이 올린다.
+export const POLICY_VERSION = 'refund-v1';
+
 export const filters = {
   done: ['issued'],
   refund: ['redeeming', 'burned', 'refunded'],
@@ -78,8 +85,11 @@ export function openOrders(db) {
       for (const sql of tables) await db.query(sql);
     },
     // kakaoId 는 주문한 사람의 카카오 회원번호다. 모의 로그인이면 mock 이 들어간다. trial 은 체험 주문일 때만 들어온다.
-    add: (orderId, amount, mode, kakaoId, trial = null) =>
-      one('INSERT INTO krws_orders (order_id, amount, mode, kakao_id, trial) VALUES ($1, $2, $3, $4, $5) RETURNING *', [orderId, amount, mode, kakaoId, trial]),
+    // policyVersion 을 주면 그 환불정책에 동의한 주문으로 보고 동의 시각을 지금으로 적는다.
+    add: (orderId, amount, mode, kakaoId, trial = null, policyVersion = null) =>
+      one(`INSERT INTO krws_orders (order_id, amount, mode, kakao_id, trial, order_agreed_at, policy_version)
+           VALUES ($1, $2, $3, $4, $5, CASE WHEN $6::text IS NULL THEN NULL ELSE now() END, $6) RETURNING *`,
+        [orderId, amount, mode, kakaoId, trial, policyVersion]),
     // 결제하지 않고 하루가 지난 주문(created)을 지운다. 이 상태에서는 발행·소각 표시(krws_sent)가 없다.
     dropStale: () => db.query("DELETE FROM krws_orders WHERE status = 'created' AND created_at < now() - interval '1 day'"),
     // 이 사람이 최근 1분 동안 만든 주문 수

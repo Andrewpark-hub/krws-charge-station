@@ -33,7 +33,7 @@ const mine = chain => chain.provider.send('anvil_mine', [ethers.toQuantity(DROP_
 const age = (db, orderId, kind) =>
   db.query("UPDATE krws_sent SET created_at = now() - interval '3 minutes' WHERE order_id = $1 AND kind = $2", [orderId, kind]);
 const newOrder = async api => {
-  const { data } = await api('/api/orders', { amount: 10000 });
+  const { data } = await api('/api/orders', { amount: 10000, agree: true });
   return { orderId: data.orderId, paymentKey: 'mock_' + data.orderId, amount: 10000 };
 };
 
@@ -57,7 +57,7 @@ for (const [method, times, when] of [['eth_estimateGas', 1, '가스를 계산하
   test(`${when} 노드가 한도 초과로 답해도 결제를 취소하지 않고, 다시 요청하면 발행한다`, async t => {
     const toss = fakeToss();
     const { api, chain, status, db } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });
-    const { data } = await api('/api/orders', { amount: 10000 });
+    const { data } = await api('/api/orders', { amount: 10000, agree: true });
     const body = { orderId: data.orderId, paymentKey: 'pay_' + data.orderId, amount: 10000 };
     await api('/api/confirm', body);
     rateLimit(chain, method, times);
@@ -124,7 +124,7 @@ test('발행사 지갑에 가스비 ETH 가 없으면 결제를 취소하지 않
   const { api, chain, status } = await startApp(t, { env: tossKeys, fetchImpl: toss.fetch });
   const eth = await chain.provider.getBalance(chain.issuer.address);
   await chain.provider.send('anvil_setBalance', [chain.issuer.address, '0x0']);
-  const { data } = await api('/api/orders', { amount: 10000 });
+  const { data } = await api('/api/orders', { amount: 10000, agree: true });
   const body = { orderId: data.orderId, paymentKey: 'pay_' + data.orderId, amount: 10000 };
   await api('/api/confirm', body);
   const sent = await api('/api/confirm', body); // 서명해서 적었지만 노드가 받지 않았다

@@ -331,6 +331,20 @@
         <div id="payment-method"></div>
         <div id="agreement"></div>
 
+        <!-- 결제 전에 늘 보이는 환불 안내. 문구는 환불정책(refund.html)과 같은 말이어야 한다 -->
+        <section class="refund-box" aria-labelledby="refund-box-title">
+          <h3 id="refund-box-title">환불(청약철회) 안내</h3>
+          <ul>
+            <li>결제가 승인된 시각부터 7일이 청약철회 기간입니다. 그 뒤에도 남은 KRWS는 환불할 수 있습니다.</li>
+            <li>환불 탭에서 주문의 [환불하기]를 누르면 KRWS를 먼저 소각하고, 그다음 결제를 취소합니다. 소각은 되돌릴 수 없습니다.</li>
+            <li>환불해도 오늘 충전 한도는 다시 늘어나지 않습니다.</li>
+            <li>요청부터 3영업일 안에 처리하는 것을 목표로 합니다. 테스트 결제라 보통 바로 끝납니다.</li>
+            <li>토스 테스트 결제라 실제 돈은 나가지 않습니다.</li>
+          </ul>
+          <p><a href="/refund.html" target="_blank" rel="noreferrer">환불정책</a> 전체 보기</p>
+        </section>
+        <label class="check agree-order"><input type="checkbox" id="agree" autocomplete="off"> <span>주문 내용(금액, 받을 KRWS)과 위 환불 조건을 확인했고 결제에 동의합니다.</span></label>
+
         <!-- 지금 충전하면 거절될 상태면 버튼 위에 미리 알린다 -->
         <p class="note" role="status" id="note"></p>
         <button class="primary" id="pay" disabled aria-describedby="receive">충전하기</button>
